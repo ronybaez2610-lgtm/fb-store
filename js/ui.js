@@ -42,6 +42,7 @@ export function hoyISO() {
   return `${p.year}-${p.month}-${p.day}`;
 }
 export const nEnvio = n => `ENV-${String(n).padStart(4, '0')}`;
+export const nPedido = n => `PED-${String(n).padStart(4, '0')}`;
 export const nEntrada = n => `E-${String(n).padStart(4, '0')}`;
 export const soloDigitos = s => String(s ?? '').replace(/\D/g, '');
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID()

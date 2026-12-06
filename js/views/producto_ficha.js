@@ -1,14 +1,15 @@
 // Ficha de producto: fotos, colores, talles con código y existencias, e historial de movimientos.
 import { db, fotos } from '../api.js';
-import { h, icono, gs, num, unidades, fechaHora, nEntrada, nEnvio, chipEstado, vaciar } from '../ui.js';
+import { h, icono, gs, num, unidades, fechaHora, nEntrada, nEnvio, nPedido, chipEstado, vaciar } from '../ui.js';
 
 export const TIPOS = {
   entrada: 'Entrada', anulacion_entrada: 'Anulación de entrada', ajuste: 'Ajuste', reserva: 'Reserva',
   liberacion: 'Reserva liberada', entrega: 'Entrega', venta_mostrador: 'Venta de mostrador', anulacion_venta: 'Anulación de venta',
   envio: 'Envío a otro local', recepcion: 'Llegada de envío', anulacion_envio: 'Envío anulado',
 };
+const TIPOS_PEDIDO = { reserva: 'Apartado por un pedido', liberacion: 'Pedido: se liberó', envio: 'Envío de un pedido' };
 
-export default async function ficha({ params, query, puede, ir, locales, local, nombreLocal }) {
+export default async function ficha({ params, query, puede, ir, locales, local, nombreLocal, perfil }) {
   const varios = locales.length > 1;
   const enLocal = (v, id) => v.por_local?.find(x => x.local_id === id) || { fisico: 0, reservado: 0, disponible: 0 };
   const m = await db.rpc('detalle_modelo', { id: params[0] });
@@ -36,6 +37,10 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
   function datos() {
     const vs = color.variantes.filter(v => v.activo);
     const disp = vs.reduce((a, v) => a + v.disponible, 0), res = vs.reduce((a, v) => a + v.reservado, 0);
+    // pedir a otro local: al que más tiene de este color (si este local es "todos", se pide para el local de la persona)
+    const aca = local ?? perfil.local_id ?? locales.find(l => l.es_central)?.id;
+    const pedirA = varios && puede('pedir') ? locales.filter(l => l.id !== aca)
+      .map(l => ({ l, n: vs.reduce((a, v) => a + enLocal(v, l.id).disponible, 0) })).filter(x => x.n > 0).sort((a, b) => b.n - a.n)[0] : null;
     return h('div', { class: 'tarjeta tarjeta-pad' },
       h('h2', { class: 'ficha-titulo' }, m.nombre),
       h('div', { class: 'tenue', style: { marginTop: '6px' } }, [m.marca, m.categoria, `Modelo ${String(m.numero).padStart(4, '0')}`].filter(Boolean).join(' · ')),
@@ -54,9 +59,10 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
         res ? [h('dt', null, 'Reservado'), h('dd', { class: 'num' }, unidades(res, m.unidad))] : null,
         h('dt', null, 'Cargado por'), h('dd', null, m.creado_por)),
       h('div', { style: { display: 'flex', gap: '12px', marginTop: '22px', flexWrap: 'wrap' } },
-        puede('mercaderia') ? h('a', { class: 'btn btn-primario', href: `#/productos/${m.id}/editar`, style: { flex: 1 } }, icono('editar'), 'Editar producto') : null,
-        puede('compras') ? h('a', { class: 'btn', href: `#/compras/nueva?color=${color.id}`, style: { flex: 1 } }, icono('compras'), 'Registrar entrada') : null,
-        varios && puede('enviar') ? h('a', { class: 'btn', href: `#/envios/nuevo?color=${color.id}`, style: { flex: '1 1 100%' } }, icono('envio'), 'Enviar a otro local') : null));
+        puede('mercaderia') ? h('a', { class: 'btn btn-primario', href: `#/productos/${m.id}/editar`, style: { flex: '1 1 40%' } }, icono('editar'), 'Editar producto') : null,
+        puede('compras') ? h('a', { class: 'btn', href: `#/compras/nueva?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('compras'), 'Registrar entrada') : null,
+        pedirA ? h('a', { class: 'btn', href: `#/pedidos/nuevo?color=${color.id}&a=${pedirA.l.id}`, style: { flex: '1 1 40%' } }, icono('mas'), `Pedir a ${pedirA.l.nombre}`) : null,
+        varios && puede('enviar') ? h('a', { class: 'btn', href: `#/envios/nuevo?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('envio'), 'Enviar a otro local') : null));
   }
 
   function talles() {
@@ -95,15 +101,19 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
         h('thead', null, h('tr', null, h('th', null, 'Fecha'), h('th', null, 'Movimiento'), varios ? h('th', null, 'Local') : null, h('th', null, 'Talle'),
           h('th', { class: 'der' }, 'Cantidad'), h('th', { class: 'der' }, varios ? 'Queda en el local' : 'Stock final'), h('th', null, 'Registró'))),
         h('tbody', null, filas.map(f => {
-          const destino = f.compra_id ? '/compras/' + f.compra_id : f.envio_id ? '/envios/' + f.envio_id : null;
+          const destino = f.compra_id ? '/compras/' + f.compra_id : f.envio_id ? '/envios/' + f.envio_id : f.pedido_id ? '/pedidos/' + f.pedido_id : null;
           return h('tr', { class: destino ? 'clic' : '', onclick: destino ? () => ir(destino) : null },
           h('td', { class: 'num' }, fechaHora(f.creado_en)),
-          h('td', null, h('strong', null, TIPOS[f.tipo] || f.tipo),
-            f.compra_numero ? h('div', { class: 'tenue' }, nEntrada(f.compra_numero)) : f.envio_numero ? h('div', { class: 'tenue' }, nEnvio(f.envio_numero)) : null,
+          h('td', null, h('strong', null, f.pedido_id && TIPOS_PEDIDO[f.tipo] || TIPOS[f.tipo] || f.tipo),
+            f.compra_numero ? h('div', { class: 'tenue' }, nEntrada(f.compra_numero))
+              : f.envio_numero ? h('div', { class: 'tenue' }, nEnvio(f.envio_numero), f.pedido_numero ? ` · ${nPedido(f.pedido_numero)}` : '')
+              : f.pedido_numero ? h('div', { class: 'tenue' }, nPedido(f.pedido_numero)) : null,
             f.nota ? h('div', { class: 'tenue' }, `Motivo: ${f.nota}`) : null),
           varios ? h('td', { 'data-etq': 'Local' }, f.local || '—') : null,
           h('td', { 'data-etq': 'Talle' }, porId[f.variante_id]?.talle ?? f.codigo),
-          h('td', { class: 'der num', 'data-etq': 'Cantidad' }, h('strong', { style: { color: f.d_fisico < 0 ? 'var(--rojo)' : 'var(--verde)' } }, `${f.d_fisico > 0 ? '+' : ''}${num(f.d_fisico)}`)),
+          h('td', { class: 'der num', 'data-etq': 'Cantidad' }, f.d_fisico === 0 && f.d_reservado
+            ? h('span', { class: 'tenue' }, `${f.d_reservado > 0 ? 'Aparta' : 'Libera'} ${num(Math.abs(f.d_reservado))}`)
+            : h('strong', { style: { color: f.d_fisico < 0 ? 'var(--rojo)' : 'var(--verde)' } }, `${f.d_fisico > 0 ? '+' : ''}${num(f.d_fisico)}`)),
           h('td', { class: 'der num', 'data-etq': 'Stock final' }, num(f.fisico_resultante)),
           h('td', { 'data-etq': 'Registró' }, f.usuario)); })))) :
         h('div', { class: 'tarjeta-pad tenue' }, 'Todavía no hay movimientos. Registrá una entrada para sumar stock.'));

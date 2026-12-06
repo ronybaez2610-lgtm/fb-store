@@ -37,6 +37,8 @@ const RUTAS = [
   { re: /^\/envios$/, nav: 'envios', modulo: () => import('./views/envios.js') },
   { re: /^\/envios\/nuevo$/, nav: 'envios', permiso: 'enviar', modulo: () => import('./views/envio_form.js') },
   { re: /^\/envios\/([0-9a-f-]{36})$/, nav: 'envios', modulo: () => import('./views/envios.js'), extra: 'detalle' },
+  { re: /^\/pedidos\/nuevo$/, nav: 'envios', permiso: 'pedir', modulo: () => import('./views/envio_form.js'), extra: 'pedido' },
+  { re: /^\/pedidos\/([0-9a-f-]{36})$/, nav: 'envios', modulo: () => import('./views/pedidos.js') },
   { re: /^\/ventas$/, nav: 'ventas', modulo: () => import('./views/pronto.js'), extra: 'ventas' },
   { re: /^\/facturacion$/, nav: 'facturacion', modulo: () => import('./views/pronto.js'), extra: 'facturacion' },
   { re: /^\/usuarios$/, nav: 'usuarios', permiso: 'admin', modulo: () => import('./views/usuarios.js') },
@@ -47,6 +49,7 @@ export function puede(p) {
   if (!perfil?.activo) return false;
   if (p === 'admin') return perfil.es_admin;
   if (p === 'enviar') return perfil.es_admin || perfil.perm_mercaderia || perfil.perm_compras;
+  if (p === 'pedir') return perfil.es_admin || perfil.perm_mercaderia || perfil.perm_compras || perfil.perm_ventas;
   return perfil.es_admin || !!perfil[`perm_${p}`];
 }
 export const ir = ruta => { location.hash = '#' + ruta; };
@@ -82,10 +85,12 @@ function perfilGuardado() {
   } catch { return null; }
 }
 
-// El local que se mira en este equipo: el último elegido, o el de la persona, o el central.
+// El local que se mira: el último que eligió esta persona en este equipo, o su local habitual, o el central.
+// Se guarda por persona: en una laptop compartida cada uno arranca en lo suyo.
+const claveLocal = () => `fbstore.local.${perfil.id}`;
 function elegirLocal() {
   let guardado = null;
-  try { guardado = localStorage.getItem('fbstore.local'); } catch { /* nada */ }
+  try { guardado = localStorage.getItem(claveLocal()); } catch { /* nada */ }
   if (locales.length < 2) localSel = locales[0]?.id ?? null;
   else if (guardado === 'todos') localSel = null;
   else if (locales.some(l => String(l.id) === guardado)) localSel = Number(guardado);
@@ -162,7 +167,7 @@ function armarMarco() {
             onclick: () => {
               cerrarLocales();
               localSel = id;
-              try { localStorage.setItem('fbstore.local', id == null ? 'todos' : String(id)); } catch { /* nada */ }
+              try { localStorage.setItem(claveLocal(), id == null ? 'todos' : String(id)); } catch { /* nada */ }
               textoLocal.textContent = id ? nombreLocal(id) : 'Todos los locales';
               mostrar();
             },

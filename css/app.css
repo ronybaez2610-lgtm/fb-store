@@ -190,6 +190,7 @@ textarea.input { height: auto; min-height: 92px; padding: 12px 16px; resize: ver
 .producto-otros { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--tenue); }
 .producto-otros .ico { width: 15px; height: 15px; flex: none; }
 .envio-ico { width: 72px; height: 54px; border-radius: 12px; background: var(--menta-suave); color: var(--verde); display: grid; place-items: center; flex: none; }
+.tarjeta-pedidos .envio-ico { background: var(--ambar-suave); color: var(--ambar); }
 
 /* ---------- Inicio: alertas ---------- */
 .lista-alertas { display: flex; flex-direction: column; }
@@ -382,7 +383,7 @@ textarea.input { height: auto; min-height: 92px; padding: 12px 16px; resize: ver
   .cab { margin-bottom: 18px; gap: 12px; }
   .cab h1 { font-size: 30px; }
   .cab .sub { font-size: 15px; }
-  .cab .acciones { margin-left: 0; width: 100%; }
+  .cab .acciones { margin-left: 0; width: 100%; flex-wrap: wrap-reverse; }   /* en el celular, el botón principal queda arriba */
   .cab .acciones .btn { flex: 1; }
   .metricas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .metrica { flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px; }

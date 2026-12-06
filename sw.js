@@ -1,7 +1,7 @@
 // Service worker: guarda los archivos de la app para que abra aunque se corte internet.
 // Siempre pide primero a la red (así cada cambio publicado se ve enseguida) y usa la copia
 // guardada solo si no hay conexión. Los datos y las fotos (Supabase) no pasan por acá.
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const CACHE = `fbstore-app-${VERSION}`;
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest',
@@ -9,7 +9,7 @@ const ARCHIVOS = [
   'js/config.js', 'js/api.js', 'js/ui.js', 'js/errores.js', 'js/fluidez.js', 'js/app.js',
   'js/views/ingreso.js', 'js/views/inicio.js', 'js/views/productos.js', 'js/views/producto_form.js',
   'js/views/producto_ficha.js', 'js/views/inventario.js', 'js/views/compras.js', 'js/views/compra_form.js',
-  'js/views/envios.js', 'js/views/envio_form.js',
+  'js/views/envios.js', 'js/views/pedidos.js', 'js/views/envio_form.js',
   'js/views/pronto.js', 'js/views/usuarios.js', 'js/views/soporte.js',
   'assets/logo.svg',
   'assets/fonts/inter-regular.woff', 'assets/fonts/inter-semibold.woff', 'assets/fonts/inter-bold.woff', 'assets/fonts/inter-extrabold.woff',

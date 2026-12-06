@@ -1,7 +1,7 @@
-// Inicio: resumen del día del local elegido (o de todos), envíos en camino, alertas de reposición,
-// últimas entradas y anulaciones.
+// Inicio: resumen del día del local elegido (o de todos), pedidos entre locales, envíos en camino,
+// alertas de reposición, últimas entradas y anulaciones.
 import { db, fotos } from '../api.js';
-import { h, icono, num, unidades, fecha, fechaHora, nEntrada, nEnvio, aviso } from '../ui.js';
+import { h, icono, num, unidades, fecha, fechaHora, nEntrada, nEnvio, nPedido, aviso } from '../ui.js';
 import { TIENDA } from '../config.js';
 
 function metrica(ico, titulo, valor, pie, alerta = false) {
@@ -14,7 +14,7 @@ function mini(ruta) {
   return h('div', { class: 'mini' }, ruta ? h('img', { src: fotos.url(ruta, true), alt: '', loading: 'lazy', decoding: 'async' }) : icono('imagen'));
 }
 
-export default async function inicio({ puede, ir, locales, local, nombreLocal }) {
+export default async function inicio({ puede, ir, locales, local, nombreLocal, perfil }) {
   const varios = locales.length > 1;
   const r = await db.rpc('resumen_inicio', varios && local ? { local_id: local } : {});
   const donde = !varios ? 'en el local' : local ? `en ${nombreLocal(local)}` : 'en los locales';
@@ -37,6 +37,24 @@ export default async function inicio({ puede, ir, locales, local, nombreLocal })
           catch (x) { aviso(x.message, 'error'); b.disabled = false; }
         },
       }, icono('check'), 'Llegó')))))) : null;
+
+  // pedidos que todavía no se mandaron: los que le hacen al local (para mandar) y los que hizo (esperando)
+  const lado = local ?? perfil.local_id ?? null;
+  const pend = r.pedidos_pendientes || [];
+  const pedidos = pend.length ? h('div', { class: 'tarjeta tarjeta-pedidos', style: { marginBottom: '24px' } },
+    h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Pedidos entre locales'), h('span', { class: 'chip chip-alerta' }, num(pend.length)),
+      h('div', { class: 'acciones' }, h('a', { class: 'btn btn-chico', href: '#/envios?ver=pedidos' }, 'Ver pedidos'))),
+    h('div', { class: 'lista-alertas' }, pend.map(x => {
+      const meToca = lado !== x.destino_id;       // lo tiene que mandar este local (o se mira desde todos)
+      return h('div', { class: 'alerta-fila' },
+        h('a', { class: 'prod', href: '#/pedidos/' + x.id, style: { color: 'inherit' } }, h('div', { class: 'envio-ico' }, icono('envio')),
+          h('div', null, h('strong', null, meToca ? `${x.destino} pide ${num(x.unidades)} ${x.unidades === 1 ? 'unidad' : 'unidades'}` : `Pediste a ${x.origen}`),
+            h('span', null, meToca ? `${nPedido(x.numero)} · a ${x.origen} · ${x.pedido_por}` : `${nPedido(x.numero)} · ${num(x.unidades)} ${x.unidades === 1 ? 'unidad apartada' : 'unidades apartadas'} · esperando que lo manden`),
+            x.nota ? h('span', null, x.nota) : h('span', null, fechaHora(x.pedido_en)))),
+        h('div', { class: 'alerta-dato' }, meToca && puede('enviar')
+          ? h('a', { class: 'btn btn-primario btn-chico', href: '#/pedidos/' + x.id }, icono('envio'), 'Ver y mandar')
+          : h('a', { class: 'btn btn-chico', href: '#/pedidos/' + x.id }, 'Ver')));
+    }))) : null;
 
   const alertas = h('div', { class: 'tarjeta' },
     h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Alertas de reposición'),
@@ -67,7 +85,7 @@ export default async function inicio({ puede, ir, locales, local, nombreLocal })
   const anulaciones = h('div', { class: 'tarjeta' },
     h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Anulaciones recientes')),
     r.anulaciones.length
-      ? h('table', { class: 'tabla tabla-movil' }, h('tbody', null, r.anulaciones.map(a => h('tr', { class: 'clic', onclick: () => ir((a.tipo === 'envio' ? '/envios/' : '/compras/') + a.id) },
+      ? h('table', { class: 'tabla tabla-movil' }, h('tbody', null, r.anulaciones.map(a => h('tr', { class: 'clic', onclick: () => ir((({ envio: '/envios/', pedido: '/pedidos/' })[a.tipo] ?? '/compras/') + a.id) },
           h('td', null, h('strong', null, a.referencia), h('div', { class: 'tenue' }, fechaHora(a.fecha))),
           h('td', { 'data-movil': 'ancho' }, h('div', null, h('span', { class: 'tenue' }, 'Motivo: '), a.motivo)),
           h('td', { class: 'der' }, h('span', { class: 'tenue' }, 'Anuló: '), h('strong', null, a.responsable))))))
@@ -89,8 +107,9 @@ export default async function inicio({ puede, ir, locales, local, nombreLocal })
       metrica('alerta', 'Alertas de reposición', num(r.alertas_total), 'talles bajo el mínimo', r.alertas_total > 0)),
     h('div', { class: 'acciones-grandes' },
       puede('compras') ? h('button', { class: 'btn btn-primario btn-grande', onclick: () => ir('/compras/nueva') }, icono('mas'), 'Nueva entrada') : null,
+      varios && puede('pedir') && r.pedidos_pendientes ? h('button', { class: 'btn btn-grande', onclick: () => ir('/pedidos/nuevo') }, icono('mas'), 'Pedir a otro local') : null,
       varios && puede('enviar') ? h('button', { class: 'btn btn-grande', onclick: () => ir('/envios/nuevo') }, icono('envio'), 'Enviar a otro local') : null,
       h('button', { class: 'btn btn-grande', onclick: () => ir('/inventario') }, icono('inventario'), 'Consultar stock')),
-    envios,
+    pedidos, envios,
     h('div', { class: 'rejilla-2' }, alertas, entradas, anulaciones, ventas));
 }

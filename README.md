@@ -3,7 +3,7 @@
 App privada para manejar la mercadería del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.2.0 · Etapa de mercadería, con dos locales**
+**Versión 1.3.0 · Etapa de mercadería, con dos locales**
 
 ## Qué hace esta versión
 
@@ -27,6 +27,11 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
   - Arriba se elige qué local mirar, o "Todos los locales". Cada persona arranca en su local habitual.
   - Cada entrada de mercadería indica el local que la recibe.
   - **Envíos**: la mercadería sale de un local, queda "en camino" y se suma al otro cuando alguien toca **Llegó**. Si no se mandó, se anula con motivo y vuelve al origen.
+  - **Pedidos**: un local le pide mercadería al otro (por ejemplo, Carapeguá le pide botines a Paraguarí) desde la ficha del producto con **Pedir a Paraguarí**.
+    - Lo pedido queda **apartado** en el local que lo tiene: no se puede vender ni mandar a otro lado.
+    - Al otro local le aparece en Inicio. Lo manda con un toque (puede mandar menos si falta algo) o toca **No se puede enviar** y escribe el motivo.
+    - Cuando llega, se toca **Llegó**, igual que en cualquier envío.
+  - Cada persona arranca en su local habitual, aunque compartan la misma laptop.
 - **Inventario por talle**: lo disponible en cada local, lo que está en camino, el total, el mínimo y las alertas de reposición.
 - **Ficha de producto** con el historial de movimientos de cada talle.
 - **Soporte** (solo el administrador):
@@ -43,12 +48,13 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 3. Abrí el archivo `sql/001_mercaderia.sql`, copiá todo el contenido, pegalo y tocá **Run**. Tiene que decir **Success. No rows returned**.
 4. Abrí una consulta nueva con `sql/002_locales.sql` y tocá **Run**. Tiene que decir **Locales listos**.
 5. Abrí otra consulta con `sql/003_categorias.sql` y tocá **Run**. Tiene que decir **Categorías listas: Botines, Championes, Ropa, Accesorios, Termos y guampas**.
+6. Abrí otra consulta con `sql/004_pedidos.sql` y tocá **Run**. Tiene que decir **Pedidos listos**.
 
-Los scripts se ejecutan siempre en ese orden. Si alguna vez volvés a correr el 001, corré después el 002 y el 003.
+Los scripts se ejecutan siempre en ese orden. Si alguna vez volvés a correr uno, corré después todos los que le siguen.
 
-Si ya estaban usando la versión 1.0.0, corré el 002 y el 003: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
+Si ya estaban usando la versión 1.0.0, corré el 002, el 003 y el 004: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
 
-Si ya estaban usando la 1.1.0, corré solo el 003. Ningún código que ya exista cambia.
+Si ya estaban usando la 1.1.0, corré el 003 y el 004. Si ya estaban con la 1.2.0, corré solo el 004. Ningún código que ya exista cambia.
 
 Si Supabase avisa que la consulta tiene operaciones "destructivas", confirmá con **Run this query**. Esas líneas solo reemplazan versiones anteriores de las vistas y reglas, y no borran datos. El script se puede volver a ejecutar sin perder nada.
 
@@ -116,9 +122,10 @@ La prueba de respaldo y restauración con una venta, sus cobros y la foto de la 
 |---|---|
 | "Usuario o contraseña incorrectos." | Revisá que el usuario esté creado en Supabase con `@fbstore.local` y con **Auto Confirm User**. |
 | "Tu usuario está desactivado o no tiene perfil." | Activalo en **Usuarios**. Si lo creaste antes de correr el script, volvé a ejecutar `001_mercaderia.sql`. |
-| "No se pudo cargar" con un texto técnico | Volvé a ejecutar `001_mercaderia.sql`, `002_locales.sql` y `003_categorias.sql`, en ese orden. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
+| "No se pudo cargar" con un texto técnico | Volvé a ejecutar `001_mercaderia.sql`, `002_locales.sql`, `003_categorias.sql` y `004_pedidos.sql`, en ese orden. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
 | No aparece el selector de local arriba | Falta ejecutar `002_locales.sql`. |
 | No aparece la categoría Termos y guampas | Falta ejecutar `003_categorias.sql`. |
+| No aparece "Pedir a otro local" ni la pestaña Pedidos | Falta ejecutar `004_pedidos.sql`. |
 | "Sin conexión" | No hay internet en ese equipo. Cuando vuelva, tocá **Reintentar**. |
 
 Si alguien olvida su contraseña, el administrador la cambia en **Usuarios → Contraseña**. Cada persona puede cambiar la suya desde su menú.
@@ -149,6 +156,7 @@ assets/                 Logo, íconos y letra Inter
 sql/001_mercaderia.sql  Base de datos: usuarios, catálogo, stock y compras
 sql/002_locales.sql     Base de datos: dos locales, stock por local y envíos
 sql/003_categorias.sql  Base de datos: categorías Ropa, Accesorios y Termos y guampas; talle Único
+sql/004_pedidos.sql     Base de datos: pedidos entre locales (apartar, mandar o cancelar)
 ```
 
 ## Próximas etapas

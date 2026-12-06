@@ -45,6 +45,8 @@ function traducir(msg, status) {
   if (/Payload too large|maximum allowed size/i.test(msg)) return 'La foto es demasiado pesada.';
   if (/mime type/i.test(msg)) return 'Ese tipo de archivo no está permitido. Usá una foto JPG, PNG o WebP.';
   if (/row-level security|violates row-level/i.test(msg)) return 'Tu usuario no tiene permiso para esta acción.';
+  if (/Could not find the function|Could not find the table|schema cache/i.test(msg))
+    return 'Falta actualizar la base de datos: en Supabase ejecutá los scripts de la carpeta sql que todavía no corriste (ver README).';
   if (status >= 500 && !/[áéíóúñ]/i.test(msg)) return 'El servidor tuvo un problema. Intentá de nuevo en un momento.';
   return msg;
 }

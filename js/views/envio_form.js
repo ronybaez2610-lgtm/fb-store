@@ -1,20 +1,25 @@
-// Nuevo envío de un local a otro: se elige desde dónde y hacia dónde, y los artículos con su cantidad.
-// Solo se puede mandar lo que está disponible en el local de origen.
+// Nuevo envío de un local a otro (sale del stock ahora) o pedido a otro local (queda apartado allá
+// hasta que lo manden). Se eligen los locales y los artículos con su cantidad.
+// Solo se puede mandar o pedir lo que está disponible en el local de origen.
 import { db, fotos } from '../api.js';
-import { h, icono, num, uuid, normal, aviso, vaciar, campo, nEnvio } from '../ui.js';
+import { h, icono, num, uuid, normal, aviso, vaciar, campo, nEnvio, nPedido } from '../ui.js';
 
-export default async function envioForm({ query, ir, locales, local, perfil }) {
-  if (locales.length < 2) throw new Error('Para hacer envíos tiene que haber al menos dos locales.');
+export default async function envioForm({ query, ir, locales, local, perfil, extra }) {
+  const pedido = extra === 'pedido';
+  if (locales.length < 2) throw new Error(`Para ${pedido ? 'pedir mercadería a otro local' : 'hacer envíos'} tiene que haber al menos dos locales.`);
   const variantes = (await db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' })).filter(v => v.activo);
-  const id = uuid();                  // el mismo id en cada reintento: el envío no se duplica
+  const id = uuid();                  // el mismo id en cada reintento: el envío o pedido no se duplica
   const items = [];                   // { v, cantidad }
   const hay = (v, l) => v.por_local?.find(x => x.local_id === l)?.disponible || 0;
 
   const central = locales.find(l => l.es_central)?.id ?? locales[0].id;
-  const inicial = local || perfil.local_id || central;
+  const aca = local || perfil.local_id || central;
+  const otro = locales.find(l => l.id !== aca).id;
+  // envío: sale de acá. Pedido: es para acá y se le pide al otro local (o al que viene en ?a=)
+  const pedirA = locales.some(l => l.id === Number(query.get('a'))) && Number(query.get('a')) !== aca ? Number(query.get('a')) : otro;
   const opciones = sel => locales.map(l => h('option', { value: String(l.id), selected: l.id === sel }, l.nombre));
-  const desde = h('select', { class: 'select' }, opciones(inicial));
-  const hacia = h('select', { class: 'select' }, opciones(locales.find(l => l.id !== inicial).id));
+  const desde = h('select', { class: 'select' }, opciones(pedido ? pedirA : aca));
+  const hacia = h('select', { class: 'select' }, opciones(pedido ? aca : otro));
   const origen = () => Number(desde.value), destino = () => Number(hacia.value);
   const nombre = l => locales.find(x => x.id === l)?.nombre;
 
@@ -73,7 +78,7 @@ export default async function envioForm({ query, ir, locales, local, perfil }) {
           h('div', null, h('strong', null, it.v.modelo), h('span', null, `${it.v.color} · `, h('span', { class: 'codigo' }, it.v.codigo))))),
         h('td', { class: 'cen', 'data-etq': 'Talle' }, h('strong', null, it.v.talle)),
         h('td', { class: 'der num', 'data-etq': `Hay en ${nombre(origen())}` }, num(max)),
-        h('td', { class: 'der', 'data-etq': 'Enviar' }, cant),
+        h('td', { class: 'der', 'data-etq': pedido ? 'Pedir' : 'Enviar' }, cant),
         h('td', { class: 'der' }, h('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Quitar', onclick: () => { items.splice(items.indexOf(it), 1); pintarItems(); } }, icono('borrar'))));
       return fila;
     }));
@@ -83,9 +88,11 @@ export default async function envioForm({ query, ir, locales, local, perfil }) {
   }
   const colHay = h('th', { class: 'der' });
   const tabla = h('div', { class: 'tabla-env', hidden: true }, h('table', { class: 'tabla tabla-movil' },
-    h('thead', null, h('tr', null, h('th', null, 'Artículo'), h('th', { class: 'cen' }, 'Talle'), colHay, h('th', { class: 'der' }, 'Enviar'), h('th', null, ''))),
+    h('thead', null, h('tr', null, h('th', null, 'Artículo'), h('th', { class: 'cen' }, 'Talle'), colHay, h('th', { class: 'der' }, pedido ? 'Pedir' : 'Enviar'), h('th', null, ''))),
     cuerpo));
-  const sinItems = h('div', { class: 'tarjeta-pad tenue' }, 'Agregá los artículos que salen con el buscador.');
+  const sinItems = h('div', { class: 'tarjeta-pad tenue' }, pedido
+    ? 'Buscá los artículos que necesitás. Solo aparecen los que hay en el local al que le pedís.'
+    : 'Agregá los artículos que salen con el buscador.');
 
   // si viene desde una ficha: todos los talles de ese color que hay en el origen
   const desdeColor = query.get('color');
@@ -104,18 +111,27 @@ export default async function envioForm({ query, ir, locales, local, perfil }) {
     desde.dispatchEvent(new Event('change'));
   });
 
-  const nota = h('textarea', { class: 'input', placeholder: 'Opcional: quién lo lleva, para qué cliente…', maxlength: 400 });
-  const enviarBtn = h('button', { class: 'btn btn-primario', type: 'submit' }, icono('envio'), 'Registrar envío');
+  const nota = h('textarea', { class: 'input', placeholder: pedido ? 'Opcional: para qué cliente, para cuándo…' : 'Opcional: quién lo lleva, para qué cliente…', maxlength: 400 });
+  const textoBtn = pedido ? 'Hacer pedido' : 'Registrar envío';
+  const enviarBtn = h('button', { class: 'btn btn-primario', type: 'submit' }, icono('envio'), textoBtn);
 
   async function guardar(e) {
     e.preventDefault();
     const validos = items.filter(i => i.cantidad > 0);
-    if (origen() === destino()) return aviso('El local de origen y el de destino tienen que ser distintos.', 'error');
+    if (origen() === destino()) return aviso(pedido ? 'El local al que le pedís tiene que ser otro.' : 'El local de origen y el de destino tienen que ser distintos.', 'error');
     if (!validos.length) return aviso('Agregá al menos un artículo con cantidad mayor a cero.', 'error');
     const excede = validos.find(i => i.cantidad > hay(i.v, origen()));
     if (excede) return aviso(`De ${excede.v.codigo} hay ${num(hay(excede.v, origen()))} en ${nombre(origen())}.`, 'error');
-    enviarBtn.disabled = true; enviarBtn.textContent = 'Registrando…';
+    enviarBtn.disabled = true; enviarBtn.textContent = pedido ? 'Pidiendo…' : 'Registrando…';
     try {
+      if (pedido) {
+        const r = await db.rpc('crear_pedido', {
+          id, origen_id: origen(), destino_id: destino(), nota: nota.value,
+          items: validos.map(i => ({ variante_id: i.v.id, cantidad: i.cantidad })),
+        });
+        aviso(`${nPedido(r.numero)} hecho: ${num(r.unidades)} ${r.unidades === 1 ? 'unidad quedó apartada' : 'unidades quedaron apartadas'} en ${r.origen} para ${r.destino}.`);
+        return ir('/pedidos/' + id);
+      }
       const r = await db.rpc('registrar_envio', {
         id, origen_id: origen(), destino_id: destino(), nota: nota.value,
         items: validos.map(i => ({ variante_id: i.v.id, cantidad: i.cantidad })),
@@ -124,20 +140,23 @@ export default async function envioForm({ query, ir, locales, local, perfil }) {
       ir('/envios/' + id);
     } catch (ex) {
       aviso(ex.message, 'error');
-      enviarBtn.disabled = false; enviarBtn.replaceChildren(icono('envio'), 'Registrar envío');
+      enviarBtn.disabled = false; enviarBtn.replaceChildren(icono('envio'), textoBtn);
     }
   }
 
-  return h('form', { 'data-titulo': 'Nuevo envío', onsubmit: guardar, novalidate: true },
-    h('div', { class: 'miga' }, h('a', { href: '#/envios' }, 'Envíos'), '/', h('span', null, 'Nuevo envío')),
-    h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Nuevo envío'),
-      h('div', { class: 'sub' }, 'Sale del stock de un local ahora y se suma al otro cuando confirmen que llegó.'))),
+  const titulo = pedido ? 'Pedir a otro local' : 'Nuevo envío';
+  return h('form', { 'data-titulo': titulo, onsubmit: guardar, novalidate: true },
+    h('div', { class: 'miga' }, h('a', { href: pedido ? '#/envios?ver=pedidos' : '#/envios' }, pedido ? 'Pedidos' : 'Envíos'), '/', h('span', null, titulo)),
+    h('div', { class: 'cab' }, h('div', null, h('h1', null, titulo),
+      h('div', { class: 'sub' }, pedido
+        ? 'Lo que pidas queda apartado en ese local hasta que lo manden. Cuando llegue, tocás "Llegó".'
+        : 'Sale del stock de un local ahora y se suma al otro cuando confirmen que llegó.'))),
     h('div', { class: 'tarjeta tarjeta-pad', style: { marginBottom: '20px' } },
-      h('div', { class: 'form-grid recorrido' }, campo('Desde', desde), campo('Hacia', hacia))),
+      h('div', { class: 'form-grid recorrido' }, campo(pedido ? 'Pedir a' : 'Desde', desde), campo(pedido ? 'Para' : 'Hacia', hacia))),
     h('div', { class: 'tarjeta', style: { marginBottom: '20px' } },
-      h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Artículos que salen'), h('div', { class: 'acciones' }, totales)),
+      h('div', { class: 'tarjeta-cab' }, h('h2', null, pedido ? 'Artículos que pedís' : 'Artículos que salen'), h('div', { class: 'acciones' }, totales)),
       h('div', { class: 'tarjeta-pad', style: { paddingBottom: '8px' } }, h('div', { class: 'buscador' }, h('div', { class: 'input-ico' }, icono('buscar'), buscar), resultados)),
       tabla, sinItems),
     h('div', { class: 'tarjeta tarjeta-pad' }, campo('Nota', nota)),
-    h('div', { class: 'barra-guardar' }, h('a', { class: 'btn', href: '#/envios' }, 'Cancelar'), enviarBtn));
+    h('div', { class: 'barra-guardar' }, h('a', { class: 'btn', href: pedido ? '#/envios?ver=pedidos' : '#/envios' }, 'Cancelar'), enviarBtn));
 }
