@@ -3,16 +3,21 @@
 App privada para manejar la mercadería del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.1.0 · Etapa de mercadería, con dos locales**
+**Versión 1.2.0 · Etapa de mercadería, con dos locales**
 
 ## Qué hace esta versión
 
 - **Ingreso** con usuario y contraseña, cierre de sesión y cambio de contraseña.
 - **Usuarios y permisos** por persona: Mercadería, Compras, Ventas, Cobros, Anular y Administrador.
-- **Catálogo**: botines, championes, remeras y accesorios, con colores, fotos y talles.
+- **Catálogo** con colores, fotos y talles, en cinco categorías:
+  - **Botines** y **Championes**.
+  - **Ropa**: remeras, camisetas y shorts.
+  - **Accesorios**: cinta coban, cinta kinesiológica, rodilleras, canilleras, guantes y coderas.
+  - **Termos y guampas**: termos, vasos, guampas y bombillas para guampa.
   - Cada combinación de modelo, color y talle recibe un código único automático (ej. `BOT-0001-01-40`).
   - Los talles de calzado pueden llevar las escalas EUR, BR, UK y US de la etiqueta del fabricante.
-  - El calzado se cuenta por par y las remeras por unidad.
+  - El calzado se cuenta por par y lo demás por unidad.
+  - Lo que viene en una sola medida lleva el talle **Único**. Los termos y vasos pueden usar la capacidad como talle (ej. `1,9 L` o `40 oz`).
 - **Entradas de mercadería**:
   - El proveedor es opcional: se elige uno guardado o se agrega al recibir el pedido.
   - Se guardan la fecha, las cantidades y el costo (opcional).
@@ -37,10 +42,13 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 2. En el menú de la izquierda tocá **SQL Editor** → **New query**.
 3. Abrí el archivo `sql/001_mercaderia.sql`, copiá todo el contenido, pegalo y tocá **Run**. Tiene que decir **Success. No rows returned**.
 4. Abrí una consulta nueva con `sql/002_locales.sql` y tocá **Run**. Tiene que decir **Locales listos**.
+5. Abrí otra consulta con `sql/003_categorias.sql` y tocá **Run**. Tiene que decir **Categorías listas: Botines, Championes, Ropa, Accesorios, Termos y guampas**.
 
-Los scripts se ejecutan siempre en ese orden. Si alguna vez volvés a correr el 001, corré después el 002.
+Los scripts se ejecutan siempre en ese orden. Si alguna vez volvés a correr el 001, corré después el 002 y el 003.
 
-Si ya estaban usando la versión 1.0.0, corré solo el 002: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
+Si ya estaban usando la versión 1.0.0, corré el 002 y el 003: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
+
+Si ya estaban usando la 1.1.0, corré solo el 003. Ningún código que ya exista cambia.
 
 Si Supabase avisa que la consulta tiene operaciones "destructivas", confirmá con **Run this query**. Esas líneas solo reemplazan versiones anteriores de las vistas y reglas, y no borran datos. El script se puede volver a ejecutar sin perder nada.
 
@@ -108,8 +116,9 @@ La prueba de respaldo y restauración con una venta, sus cobros y la foto de la 
 |---|---|
 | "Usuario o contraseña incorrectos." | Revisá que el usuario esté creado en Supabase con `@fbstore.local` y con **Auto Confirm User**. |
 | "Tu usuario está desactivado o no tiene perfil." | Activalo en **Usuarios**. Si lo creaste antes de correr el script, volvé a ejecutar `001_mercaderia.sql`. |
-| "No se pudo cargar" con un texto técnico | Volvé a ejecutar `001_mercaderia.sql` y después `002_locales.sql`. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
+| "No se pudo cargar" con un texto técnico | Volvé a ejecutar `001_mercaderia.sql`, `002_locales.sql` y `003_categorias.sql`, en ese orden. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
 | No aparece el selector de local arriba | Falta ejecutar `002_locales.sql`. |
+| No aparece la categoría Termos y guampas | Falta ejecutar `003_categorias.sql`. |
 | "Sin conexión" | No hay internet en ese equipo. Cuando vuelva, tocá **Reintentar**. |
 
 Si alguien olvida su contraseña, el administrador la cambia en **Usuarios → Contraseña**. Cada persona puede cambiar la suya desde su menú.
@@ -139,6 +148,7 @@ js/views/               Una pantalla por archivo
 assets/                 Logo, íconos y letra Inter
 sql/001_mercaderia.sql  Base de datos: usuarios, catálogo, stock y compras
 sql/002_locales.sql     Base de datos: dos locales, stock por local y envíos
+sql/003_categorias.sql  Base de datos: categorías Ropa, Accesorios y Termos y guampas; talle Único
 ```
 
 ## Próximas etapas

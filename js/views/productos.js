@@ -75,7 +75,7 @@ export default async function productos({ puede, ir, locales, local, nombreLocal
 
   const nuevo = puede('mercaderia') ? h('a', { class: 'btn btn-primario', href: '#/productos/nuevo' }, icono('mas'), 'Nuevo producto') : null;
   const contenidoVacio = filas.length === 0
-    ? vacio('Todavía no hay productos', 'Cargá los botines, championes y remeras con sus colores, talles y fotos. El sistema les asigna un código a cada talle.', nuevo?.cloneNode(true))
+    ? vacio('Todavía no hay productos', 'Cargá los botines, championes, ropa y accesorios con sus colores, talles y fotos. El sistema les asigna un código a cada talle.', nuevo?.cloneNode(true))
     : null;
 
   return h('div', { 'data-titulo': 'Productos' },

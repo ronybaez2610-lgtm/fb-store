@@ -58,7 +58,7 @@ async function detalle({ params, puede, ir, locales }) {
   const c = await db.rpc('detalle_compra', { id: params[0] });
   if (!c) throw new Error('La entrada no existe.');
   const mini = r => h('div', { class: 'mini' }, r ? h('img', { src: fotos.url(r, true), alt: '', loading: 'lazy' }) : icono('imagen'));
-  // "12 pares y 9 unidades": el calzado se cuenta por par y las remeras por unidad
+  // "12 pares y 9 unidades": el calzado se cuenta por par y lo demás por unidad
   const sumar = u => c.items.filter(i => i.unidad === u).reduce((a, i) => a + i.cantidad, 0);
   const sumado = [['par', sumar('par')], ['unidad', sumar('unidad')]].filter(x => x[1]).map(([u, n]) => unidades(n, u)).join(' y ');
 

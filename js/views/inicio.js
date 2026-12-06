@@ -84,7 +84,7 @@ export default async function inicio({ puede, ir, locales, local, nombreLocal })
         h('span', null, '|'), h('span', { class: 'num' }, fecha(new Date()))))),
     h('div', { class: 'metricas metricas-4' },
       metrica('inventario', 'Calzado en stock', num(r.pares), `${r.pares === 1 ? 'par' : 'pares'} ${donde}`),
-      metrica('productos', 'Remeras y accesorios', num(r.unidades), `unidades ${donde}`),
+      metrica('productos', 'Ropa, accesorios y más', num(r.unidades), `unidades ${donde}`),
       metrica('compras', 'Entradas de hoy', num(r.entradas_hoy), `${num(r.unidades_hoy)} recibidas`),
       metrica('alerta', 'Alertas de reposición', num(r.alertas_total), 'talles bajo el mínimo', r.alertas_total > 0)),
     h('div', { class: 'acciones-grandes' },

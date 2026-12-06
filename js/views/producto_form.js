@@ -3,19 +3,41 @@ import { db, fotos } from '../api.js';
 import { h, icono, campo, inputGs, uuid, aviso, vaciar, prepararFoto, confirmar } from '../ui.js';
 
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+const UNIDADES = { l: 'L', lt: 'L', lts: 'L', litro: 'L', litros: 'L', ml: 'ml', cc: 'cc', oz: 'oz', cm: 'cm' };
+const sinTilde = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-function rango(texto) {
-  // "38-44" → 38…44 · "39,5-42" → de medio en medio · "39, 40,5, 41" → esos · "S M L" → esos
-  const t = texto.trim().replace(/(\d)[.,]5(?!\d)/g, '$1½');   // los medios talles no se confunden con la coma de la lista
-  const n = s => parseFloat(s.replace('½', '.5'));
-  const m = t.match(/^(\d+½?)\s*(?:-|a|al)\s*(\d+½?)$/i);
-  if (m) {
-    const a = n(m[1]), b = n(m[2]);
-    const paso = (a % 1 || b % 1) ? 0.5 : 1, r = [];
-    for (let x = Math.min(a, b); x <= Math.max(a, b) + 1e-9 && r.length < 40; x += paso) r.push(String(+x.toFixed(1)).replace('.', ','));
-    return r;
+function rango(texto, calzado) {
+  const t = texto.trim();
+  if (calzado) {
+    // "38-44" → 38…44 · "39,5-42" → de medio en medio · "39, 40,5, 41" → esos
+    const c = t.replace(/(\d)[.,]5(?!\d)/g, '$1½');   // los medios talles no se confunden con la coma de la lista
+    const n = s => parseFloat(s.replace('½', '.5'));
+    const m = c.match(/^(\d+½?)\s*(?:-|a|al)\s*(\d+½?)$/i);
+    if (m) {
+      const a = n(m[1]), b = n(m[2]);
+      const paso = (a % 1 || b % 1) ? 0.5 : 1, r = [];
+      for (let x = Math.min(a, b); x <= Math.max(a, b) + 1e-9 && r.length < 40; x += paso) r.push(String(+x.toFixed(1)).replace('.', ','));
+      return r;
+    }
+    return c.split(/[\s,;/]+/).map(s => s.trim().toUpperCase().replace('½', ',5')).filter(Boolean);
   }
-  return t.split(/[\s,;/]+/).map(s => s.trim().toUpperCase().replace('½', ',5')).filter(Boolean);
+  // Ropa, accesorios, termos: "S M L" · "S-XL" · "4-12" · "Único" · "1,9 L, 40 oz, 500 ml"
+  const m = t.match(/^(\w+)\s*(?:-|a|al)\s*(\w+)$/i);
+  if (m) {
+    const a = m[1].toUpperCase(), b = m[2].toUpperCase(), i = ROPA.indexOf(a), j = ROPA.indexOf(b);
+    if (i >= 0 && j >= 0) return ROPA.slice(Math.min(i, j), Math.max(i, j) + 1);
+    if (/^\d+$/.test(a) && /^\d+$/.test(b)) {
+      const r = [];
+      for (let x = Math.min(+a, +b); x <= Math.max(+a, +b) && r.length < 40; x++) r.push(String(x));
+      return r;
+    }
+  }
+  const r = [];
+  for (const x of t.matchAll(/(\d+(?:[.,]\d+)?)\s*(litros?|lts?|ml|cc|oz|cm|l)(?![a-z])|([^\s,;/]+)/gi)) {
+    if (x[1]) r.push(`${x[1].replace('.', ',')} ${UNIDADES[x[2].toLowerCase()]}`);
+    else r.push(sinTilde(x[3]).toLowerCase() === 'unico' ? 'Único' : x[3].toUpperCase());
+  }
+  return r;
 }
 
 export default async function productoForm({ params, ir }) {
@@ -46,10 +68,13 @@ export default async function productoForm({ params, ir }) {
   const descripcion = h('textarea', { class: 'input', placeholder: 'Opcional: material, tipo de suela, detalles…', maxlength: 600 }, actual?.descripcion || '');
   const activo = h('input', { type: 'checkbox', checked: actual ? actual.activo : true });
   const coloresEl = h('div');
+  const ayudaCat = h('small', { class: 'campo-ayuda' });
 
   const categoria = () => categorias.find(c => String(c.id) === cat.value);
   const usaEscalas = () => !!categoria()?.usa_escalas;
   const unidad = () => categoria()?.unidad === 'unidad' ? 'unidades' : 'pares';
+  const rapidos = () => categoria()?.talles_rapidos || [...ROPA, 'Único'];
+  const pintarAyudaCat = () => { ayudaCat.textContent = categoria()?.ejemplos || ''; ayudaCat.hidden = !ayudaCat.textContent; };
 
   function filaTalle(c, v) {
     const inp = (k, clase, attrs = {}) => h('input', {
@@ -84,7 +109,7 @@ export default async function productoForm({ params, ir }) {
         }
       },
     });
-    const rapida = h('input', { class: 'input', placeholder: usaEscalas() ? 'Ej. 38-44 o 39, 40, 41' : 'Ej. S M L XL' });
+    const rapida = h('input', { class: 'input', placeholder: usaEscalas() ? 'Ej. 38-44 o 39, 40, 41' : rapidos().includes('S') ? 'Ej. S M L XL' : 'Ej. 1 L o 40 oz' });
     const minimo = h('input', { class: 'input', type: 'number', min: 0, value: 1, style: { width: '90px' }, title: 'Stock mínimo para los talles que agregues' });
     const agregar = lista => {
       let n = 0;
@@ -118,10 +143,11 @@ export default async function productoForm({ params, ir }) {
           h('th', null, 'Mínimo'), h('th', null, ''))),
         h('tbody', null, c.variantes.map(v => filaTalle(c, v))))) : h('p', { class: 'tenue', style: { margin: '0 0 6px' } }, 'Todavía no hay talles en este color.'),
       h('div', { class: 'agregar-talles' }, rapida, h('span', { class: 'tenue' }, 'Mínimo'), minimo,
-        h('button', { class: 'btn', type: 'button', onclick: () => { if (rapida.value.trim()) agregar(rango(rapida.value)); else rapida.focus(); } }, icono('mas'), 'Agregar talles'),
-        !usaEscalas() && cat.value ? ROPA.map(t => h('button', { class: 'btn btn-chico', type: 'button', onclick: () => agregar([t]) }, t)) : null),
-      usaEscalas() ? h('small', { class: 'campo-ayuda', style: { display: 'block', marginTop: '10px' } },
-        '"Talle" es como lo venden en el local. EUR, BR, UK y US son opcionales y se copian de la etiqueta del fabricante.') : null);
+        h('button', { class: 'btn', type: 'button', onclick: () => { if (rapida.value.trim()) agregar(rango(rapida.value, usaEscalas())); else rapida.focus(); } }, icono('mas'), 'Agregar talles'),
+        !usaEscalas() && cat.value ? rapidos().map(t => h('button', { class: 'btn btn-chico', type: 'button', onclick: () => agregar([t]) }, t)) : null),
+      cat.value ? h('small', { class: 'campo-ayuda', style: { display: 'block', marginTop: '10px' } }, usaEscalas()
+        ? '"Talle" es como lo venden en el local. EUR, BR, UK y US son opcionales y se copian de la etiqueta del fabricante.'
+        : 'Si viene en una sola medida, tocá "Único". Para termos y vasos escribí la capacidad, por ejemplo 1 L o 40 oz.') : null);
   }
 
   function pintar() {
@@ -132,7 +158,8 @@ export default async function productoForm({ params, ir }) {
       onclick: () => { estado.colores.push({ id: uuid(), nombre: '', fotos: [], variantes: [], activo: true }); pintar(); },
     }, icono('mas'), estado.colores.length ? 'Agregar otro color' : 'Agregar un color'));
   }
-  cat.addEventListener('change', pintar);
+  cat.addEventListener('change', () => { pintarAyudaCat(); pintar(); });
+  pintarAyudaCat();
   if (!estado.colores.length) estado.colores.push({ id: uuid(), nombre: '', fotos: [], variantes: [], activo: true });
   pintar();
 
@@ -200,7 +227,7 @@ export default async function productoForm({ params, ir }) {
     h('div', { class: 'tarjeta tarjeta-pad', style: { marginBottom: '20px' } },
       h('h2', { style: { marginBottom: '18px' } }, 'Datos del producto'),
       h('div', { class: 'form-grid' },
-        campo('Categoría', cat), campo('Marca', h('div', null, marca, listaMarcas)),
+        h('label', { class: 'campo' }, h('span', { class: 'campo-etq' }, 'Categoría'), cat, ayudaCat), campo('Marca', h('div', null, marca, listaMarcas)),
         h('div', { class: 'ancho' }, campo('Nombre del modelo', nombre)),
         campo('Precio de venta', precio, 'En guaraníes. Se aplica a todos los talles y colores.'),
         editando ? campo('Estado', h('label', { class: 'casilla', style: { height: '52px' } }, activo, 'Producto activo (se muestra en el catálogo)')) : h('div'),
