@@ -1,0 +1,107 @@
+// Ficha de producto: fotos, colores, talles con código y existencias, e historial de movimientos.
+import { db, fotos } from '../api.js';
+import { h, icono, gs, num, unidades, fechaHora, nEntrada, chipEstado, vaciar } from '../ui.js';
+
+export const TIPOS = {
+  entrada: 'Entrada', anulacion_entrada: 'Anulación de entrada', ajuste: 'Ajuste', reserva: 'Reserva',
+  liberacion: 'Reserva liberada', entrega: 'Entrega', venta_mostrador: 'Venta de mostrador', anulacion_venta: 'Anulación de venta',
+};
+
+export default async function ficha({ params, query, puede, ir }) {
+  const m = await db.rpc('detalle_modelo', { id: params[0] });
+  if (!m) throw new Error('El producto no existe.');
+  let color = m.colores.find(c => c.id === query.get('color')) || m.colores.find(c => c.activo) || m.colores[0];
+  const raiz = h('div', { 'data-titulo': m.nombre });
+  const izquierda = h('div'), derecha = h('div'), abajo = h('div', { style: { marginTop: '24px' } });
+
+  function galeria() {
+    let i = 0;
+    const principal = h('div', { class: 'galeria-principal' });
+    const minis = h('div', { class: 'galeria-mini' });
+    const ver = j => {
+      i = j;
+      vaciar(principal).appendChild(color.fotos.length
+        ? h('img', { src: fotos.url(color.fotos[i]), alt: `${m.nombre} ${color.nombre}`, decoding: 'async' }) : icono('imagen'));
+      [...minis.children].forEach((b, k) => b.classList.toggle('activo', k === i));
+    };
+    color.fotos.forEach((r, j) => minis.appendChild(h('button', { type: 'button', onclick: () => ver(j), 'aria-label': `Foto ${j + 1}` },
+      h('img', { src: fotos.url(r, true), alt: '', loading: 'lazy' }))));
+    ver(0);
+    return h('div', { class: 'tarjeta', style: { overflow: 'hidden' } }, principal, color.fotos.length > 1 ? minis : null);
+  }
+
+  function datos() {
+    const vs = color.variantes.filter(v => v.activo);
+    const disp = vs.reduce((a, v) => a + v.disponible, 0), res = vs.reduce((a, v) => a + v.reservado, 0);
+    return h('div', { class: 'tarjeta tarjeta-pad' },
+      h('h2', { class: 'ficha-titulo' }, m.nombre),
+      h('div', { class: 'tenue', style: { marginTop: '6px' } }, [m.marca, m.categoria, `Modelo ${String(m.numero).padStart(4, '0')}`].filter(Boolean).join(' · ')),
+      !m.activo ? h('span', { class: 'chip chip-peligro', style: { marginTop: '10px' } }, 'Producto inactivo') : null,
+      h('div', { class: 'colores' }, m.colores.map(c => h('button', {
+        type: 'button', class: c.id === color.id ? 'activo' : '',
+        onclick: () => { color = c; history.replaceState(null, '', `#/productos/${m.id}?color=${c.id}`); pintar(); },
+      }, c.nombre, c.activo ? null : ' (inactivo)'))),
+      h('dl', { class: 'lista-datos', style: { marginTop: '10px' } },
+        h('dt', null, 'Color'), h('dd', null, color.nombre),
+        h('dt', null, 'Precio de venta'), h('dd', { class: 'num' }, gs(m.precio)),
+        h('dt', null, 'Disponible'), h('dd', { class: 'num' }, unidades(disp, m.unidad)),
+        res ? [h('dt', null, 'Reservado'), h('dd', { class: 'num' }, unidades(res, m.unidad))] : null,
+        h('dt', null, 'Cargado por'), h('dd', null, m.creado_por)),
+      h('div', { style: { display: 'flex', gap: '12px', marginTop: '22px', flexWrap: 'wrap' } },
+        puede('mercaderia') ? h('a', { class: 'btn btn-primario', href: `#/productos/${m.id}/editar`, style: { flex: 1 } }, icono('editar'), 'Editar producto') : null,
+        puede('compras') ? h('a', { class: 'btn', href: `#/compras/nueva?color=${color.id}`, style: { flex: 1 } }, icono('compras'), 'Registrar entrada') : null));
+  }
+
+  function talles() {
+    return h('div', { class: 'tarjeta', style: { marginTop: '24px' } },
+      h('div', { class: 'tarjeta-cab' }, h('h2', null, `Talles · ${color.nombre}`)),
+      color.variantes.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
+        h('thead', null, h('tr', null, h('th', null, 'Talle'), h('th', null, 'Código'), h('th', { class: 'der' }, 'Stock'),
+          h('th', { class: 'der' }, 'Reservado'), h('th', { class: 'der' }, 'Disponible'), h('th', { class: 'der' }, 'Mínimo'), h('th', null, 'Estado'))),
+        h('tbody', null, color.variantes.map(v => h('tr', { class: v.activo ? '' : 'tenue' },
+          h('td', null, h('strong', null, `Talle ${v.talle}`),
+            m.usa_escalas && (v.talle_eur || v.talle_br || v.talle_uk || v.talle_us)
+              ? h('div', { class: 'escalas' }, [['EUR', v.talle_eur], ['BR', v.talle_br], ['UK', v.talle_uk], ['US', v.talle_us]].filter(x => x[1]).map(x => `${x[0]} ${x[1]}`).join(' · ')) : null),
+          h('td', { class: 'codigo' }, v.codigo),
+          h('td', { class: 'der num', 'data-etq': 'Stock' }, num(v.fisico)),
+          h('td', { class: 'der num', 'data-etq': 'Reservado', 'data-movil': v.reservado ? null : 'ocultar' }, num(v.reservado)),
+          h('td', { class: 'der num', 'data-etq': 'Disponible' }, h('strong', null, num(v.disponible))),
+          h('td', { class: 'der num', 'data-etq': 'Mínimo' }, num(v.stock_minimo)),
+          h('td', null, v.activo ? chipEstado(v.estado) : h('span', { class: 'chip' }, 'Inactivo'))))))) :
+        h('div', { class: 'tarjeta-pad tenue' }, 'Este color no tiene talles.'));
+  }
+
+  async function movimientos() {
+    const caja = h('div', { class: 'tarjeta' }, h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Movimientos de stock')), h('div', { class: 'tarjeta-pad tenue' }, 'Cargando…'));
+    const ids = color.variantes.map(v => v.id);
+    if (!ids.length) { caja.lastChild.textContent = 'Sin movimientos.'; return caja; }
+    db.select('v_movimientos', { variante_id: `in.(${ids.join(',')})`, order: 'creado_en.desc', limit: 40 }).then(filas => {
+      const porId = Object.fromEntries(color.variantes.map(v => [v.id, v]));
+      caja.lastChild.replaceWith(filas.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
+        h('thead', null, h('tr', null, h('th', null, 'Fecha'), h('th', null, 'Movimiento'), h('th', null, 'Talle'),
+          h('th', { class: 'der' }, 'Cantidad'), h('th', { class: 'der' }, 'Stock final'), h('th', null, 'Registró'))),
+        h('tbody', null, filas.map(f => h('tr', { class: f.compra_id ? 'clic' : '', onclick: f.compra_id ? () => ir('/compras/' + f.compra_id) : null },
+          h('td', { class: 'num' }, fechaHora(f.creado_en)),
+          h('td', null, h('strong', null, TIPOS[f.tipo] || f.tipo), f.compra_numero ? h('div', { class: 'tenue' }, nEntrada(f.compra_numero)) : null,
+            f.nota ? h('div', { class: 'tenue' }, `Motivo: ${f.nota}`) : null),
+          h('td', { 'data-etq': 'Talle' }, porId[f.variante_id]?.talle ?? f.codigo),
+          h('td', { class: 'der num', 'data-etq': 'Cantidad' }, h('strong', { style: { color: f.d_fisico < 0 ? 'var(--rojo)' : 'var(--verde)' } }, `${f.d_fisico > 0 ? '+' : ''}${num(f.d_fisico)}`)),
+          h('td', { class: 'der num', 'data-etq': 'Stock final' }, num(f.fisico_resultante)),
+          h('td', { 'data-etq': 'Registró' }, f.usuario)))))) :
+        h('div', { class: 'tarjeta-pad tenue' }, 'Todavía no hay movimientos. Registrá una entrada para sumar stock.'));
+    }).catch(e => { caja.lastChild.textContent = e.message; });
+    return caja;
+  }
+
+  async function pintar() {
+    vaciar(izquierda).appendChild(galeria());
+    vaciar(derecha).appendChild(datos());
+    vaciar(abajo).append(talles(), h('div', { style: { height: '24px' } }), await movimientos());
+  }
+  await pintar();
+
+  raiz.append(
+    h('div', { class: 'miga' }, h('a', { href: '#/productos' }, 'Productos'), '/', h('span', null, 'Ficha de producto')),
+    h('div', { class: 'ficha' }, izquierda, derecha), abajo);
+  return raiz;
+}

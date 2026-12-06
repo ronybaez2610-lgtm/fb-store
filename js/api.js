@@ -1,0 +1,174 @@
+// Cliente mínimo de Supabase (Auth + REST + Storage) sin dependencias externas.
+import { SUPABASE_URL, SUPABASE_KEY, USER_DOMAIN } from './config.js';
+
+const SESSION_KEY = 'fbstore.sesion';
+let session = cargar();
+let refreshing = null;
+const oyentes = new Set();
+let alFallar = null;    // registro de errores del servidor (lo conecta app.js)
+export const alFallarServidor = fn => { alFallar = fn; };
+
+export class ApiError extends Error {
+  constructor(message, status = 0, code = '') { super(message); this.status = status; this.code = code; }
+}
+
+function cargar() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || null; } catch { return null; }
+}
+function guardar(s) {
+  session = s;
+  try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch { /* modo privado */ }
+  oyentes.forEach(fn => fn(session));
+}
+export const sesion = () => session;
+export const alCambiarSesion = fn => { oyentes.add(fn); return () => oyentes.delete(fn); };
+
+function aSesion(d) {
+  return {
+    access_token: d.access_token, refresh_token: d.refresh_token,
+    expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600),
+    user: { id: d.user?.id, email: d.user?.email },
+  };
+}
+
+async function leerError(res) {
+  let body = null;
+  try { body = await res.json(); } catch { /* sin cuerpo */ }
+  const msg = body?.message || body?.msg || body?.error_description || body?.error || `Error ${res.status}`;
+  return new ApiError(traducir(msg, res.status), res.status, body?.code || body?.error_code || '');
+}
+
+function traducir(msg, status) {
+  if (/JWT expired|invalid JWT|jwt/i.test(msg)) return 'Tu sesión venció. Volvé a ingresar.';
+  if (/Invalid login credentials/i.test(msg)) return 'Usuario o contraseña incorrectos.';
+  if (/Email not confirmed/i.test(msg)) return 'El usuario todavía no está confirmado en Supabase.';
+  if (/Payload too large|maximum allowed size/i.test(msg)) return 'La foto es demasiado pesada.';
+  if (/mime type/i.test(msg)) return 'Ese tipo de archivo no está permitido. Usá una foto JPG, PNG o WebP.';
+  if (/row-level security|violates row-level/i.test(msg)) return 'Tu usuario no tiene permiso para esta acción.';
+  if (status >= 500 && !/[áéíóúñ]/i.test(msg)) return 'El servidor tuvo un problema. Intentá de nuevo en un momento.';
+  return msg;
+}
+
+async function pedir(url, opts) {
+  try { return await fetch(url, opts); }
+  catch { throw new ApiError('Sin conexión. Revisá internet e intentá de nuevo.', 0, 'offline'); }
+}
+
+// ---------------------------------------------------------------- Auth
+export function emailDeUsuario(usuario) {
+  const u = String(usuario || '').trim().toLowerCase();
+  return u.includes('@') ? u : `${u}@${USER_DOMAIN}`;
+}
+
+export async function ingresar(usuario, password) {
+  const res = await pedir(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: emailDeUsuario(usuario), password }),
+  });
+  if (!res.ok) {
+    const e = await leerError(res);
+    if (res.status === 400 || res.status === 401) e.message = 'Usuario o contraseña incorrectos.';
+    throw e;
+  }
+  guardar(aSesion(await res.json()));
+  return session;
+}
+
+export async function salir() {
+  const s = session;
+  guardar(null);
+  if (s) {
+    try {
+      await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+        method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${s.access_token}` },
+      });
+    } catch { /* sin conexión: la sesión local ya se cerró */ }
+  }
+}
+
+async function renovar() {
+  if (!session?.refresh_token) throw new ApiError('Tu sesión venció. Volvé a ingresar.', 401, 'session');
+  if (!refreshing) {
+    refreshing = (async () => {
+      const res = await pedir(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: session.refresh_token }),
+      });
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 401) guardar(null);
+        throw new ApiError('Tu sesión venció. Volvé a ingresar.', 401, 'session');
+      }
+      guardar(aSesion(await res.json()));
+    })().finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+async function asegurarSesion() {
+  if (session && session.expires_at - Date.now() / 1000 < 90) await renovar();
+}
+
+function cabeceras(extra = {}) {
+  const h = { apikey: SUPABASE_KEY, ...extra };
+  if (session) h.Authorization = `Bearer ${session.access_token}`;
+  return h;
+}
+
+async function llamar(metodo, ruta, { body, headers = {}, crudo = false } = {}) {
+  await asegurarSesion();
+  const hacer = () => pedir(`${SUPABASE_URL}${ruta}`, {
+    method: metodo,
+    headers: cabeceras(body !== undefined && !(body instanceof Blob)
+      ? { 'Content-Type': 'application/json', ...headers } : headers),
+    body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
+  });
+  let res = await hacer();
+  if (res.status === 401 && session) { await renovar(); res = await hacer(); }
+  if (!res.ok) {
+    const e = await leerError(res);
+    if (res.status >= 500 && alFallar && !ruta.includes('registrar_error')) alFallar(e, `${metodo} ${ruta.split('?')[0]} → ${res.status}`);
+    throw e;
+  }
+  if (crudo) return res;
+  if (res.status === 204) return null;
+  const txt = await res.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+// ---------------------------------------------------------------- Base de datos
+function query(params = {}) {
+  const q = new URLSearchParams({ select: '*' });
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) q.set(k, v);
+  return q.toString();
+}
+
+export const db = {
+  // GET /rest/v1/vista?select=*&order=...&col=eq.valor
+  select: (vista, params) => llamar('GET', `/rest/v1/${vista}?${query(params)}`),
+  // Trae todas las filas en páginas de 1000 (el límite de Supabase por consulta)
+  async todos(vista, params = {}) {
+    const filas = [];
+    for (let desde = 0; ; desde += 1000) {
+      const pag = await llamar('GET', `/rest/v1/${vista}?${query({ ...params, limit: 1000, offset: desde })}`);
+      filas.push(...pag);
+      if (pag.length < 1000) return filas;
+    }
+  },
+  // POST /rest/v1/rpc/funcion  { p: {...} }
+  rpc: (fn, p = {}) => llamar('POST', `/rest/v1/rpc/${fn}`, { body: { p } }),
+};
+
+// ---------------------------------------------------------------- Fotos
+export const fotos = {
+  url(ruta, miniatura = false) {
+    if (!ruta) return '';
+    const r = miniatura ? ruta.replace(/\.(\w+)$/, '_t.$1') : ruta;
+    return `${SUPABASE_URL}/storage/v1/object/public/productos/${r.split('/').map(encodeURIComponent).join('/')}`;
+  },
+  async subir(ruta, blob) {
+    await llamar('POST', `/storage/v1/object/productos/${ruta.split('/').map(encodeURIComponent).join('/')}`, {
+      body: blob, headers: { 'Content-Type': blob.type, 'x-upsert': 'false', 'cache-control': 'max-age=31536000' },
+    });
+    return ruta;
+  },
+};
