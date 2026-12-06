@@ -41,6 +41,7 @@ export function hoyISO() {
     .formatToParts(new Date()).map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 }
+export const nEnvio = n => `ENV-${String(n).padStart(4, '0')}`;
 export const nEntrada = n => `E-${String(n).padStart(4, '0')}`;
 export const soloDigitos = s => String(s ?? '').replace(/\D/g, '');
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
@@ -79,6 +80,7 @@ const ICONOS = {
   reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   etiqueta: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+  envio: '<path d="M3 8h14l-4-4M21 16H7l4 4"/>',
 };
 export function icono(nombre, clase = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

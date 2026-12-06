@@ -3,7 +3,7 @@
 App privada para manejar la mercadería del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.0.0 · Etapa de mercadería**
+**Versión 1.1.0 · Etapa de mercadería, con dos locales**
 
 ## Qué hace esta versión
 
@@ -18,7 +18,11 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
   - Se guardan la fecha, las cantidades y el costo (opcional).
   - Dos compras del mismo artículo pueden tener proveedores distintos.
 - **Anulaciones**: cada anulación guarda quién la hizo, cuándo y por qué, y el stock vuelve atrás.
-- **Inventario por talle**: stock, reservado, disponible, mínimo y alertas de reposición.
+- **Dos locales**: Carapeguá (central) y Paraguarí.
+  - Arriba se elige qué local mirar, o "Todos los locales". Cada persona arranca en su local habitual.
+  - Cada entrada de mercadería indica el local que la recibe.
+  - **Envíos**: la mercadería sale de un local, queda "en camino" y se suma al otro cuando alguien toca **Llegó**. Si no se mandó, se anula con motivo y vuelve al origen.
+- **Inventario por talle**: lo disponible en cada local, lo que está en camino, el total, el mínimo y las alertas de reposición.
 - **Ficha de producto** con el historial de movimientos de cada talle.
 - **Soporte** (solo el administrador):
   - Registro de errores de todos los equipos, con un botón "Copiar informe".
@@ -31,8 +35,12 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 
 1. Entrá a [supabase.com](https://supabase.com) y abrí el proyecto **fb-store**.
 2. En el menú de la izquierda tocá **SQL Editor** → **New query**.
-3. Abrí el archivo `sql/001_mercaderia.sql`, copiá todo el contenido, pegalo y tocá **Run**.
-4. Tiene que decir **Success. No rows returned**.
+3. Abrí el archivo `sql/001_mercaderia.sql`, copiá todo el contenido, pegalo y tocá **Run**. Tiene que decir **Success. No rows returned**.
+4. Abrí una consulta nueva con `sql/002_locales.sql` y tocá **Run**. Tiene que decir **Locales listos**.
+
+Los scripts se ejecutan siempre en ese orden. Si alguna vez volvés a correr el 001, corré después el 002.
+
+Si ya estaban usando la versión 1.0.0, corré solo el 002: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
 
 Si Supabase avisa que la consulta tiene operaciones "destructivas", confirmá con **Run this query**. Esas líneas solo reemplazan versiones anteriores de las vistas y reglas, y no borran datos. El script se puede volver a ejecutar sin perder nada.
 
@@ -57,6 +65,7 @@ Creá primero el tuyo: **el primer usuario queda como administrador**.
 Después, en la app, entrá con tu usuario y andá a **Usuarios**:
 
 - Corregí los nombres (por ejemplo "Tío" y "Mamá").
+- Elegí el **local habitual** de cada uno (por ejemplo, el tío en Paraguarí).
 - Asigná los permisos. Hay dos perfiles sugeridos según el documento:
   - **Encargado de mercadería** (el tío): productos, ventas, cobros y anulaciones.
   - **Pedidos a proveedores** (la mamá): entradas de mercadería, ventas, cobros y anulaciones.
@@ -99,7 +108,8 @@ La prueba de respaldo y restauración con una venta, sus cobros y la foto de la 
 |---|---|
 | "Usuario o contraseña incorrectos." | Revisá que el usuario esté creado en Supabase con `@fbstore.local` y con **Auto Confirm User**. |
 | "Tu usuario está desactivado o no tiene perfil." | Activalo en **Usuarios**. Si lo creaste antes de correr el script, volvé a ejecutar `001_mercaderia.sql`. |
-| "No se pudo cargar" con un texto técnico | Volvé a ejecutar el script. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
+| "No se pudo cargar" con un texto técnico | Volvé a ejecutar `001_mercaderia.sql` y después `002_locales.sql`. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
+| No aparece el selector de local arriba | Falta ejecutar `002_locales.sql`. |
 | "Sin conexión" | No hay internet en ese equipo. Cuando vuelva, tocá **Reintentar**. |
 
 Si alguien olvida su contraseña, el administrador la cambia en **Usuarios → Contraseña**. Cada persona puede cambiar la suya desde su menú.
@@ -127,7 +137,8 @@ js/errores.js           Registro de errores para Soporte
 js/fluidez.js           Prueba de fluidez
 js/views/               Una pantalla por archivo
 assets/                 Logo, íconos y letra Inter
-sql/001_mercaderia.sql  Base de datos de esta etapa
+sql/001_mercaderia.sql  Base de datos: usuarios, catálogo, stock y compras
+sql/002_locales.sql     Base de datos: dos locales, stock por local y envíos
 ```
 
 ## Próximas etapas
@@ -143,4 +154,6 @@ sql/001_mercaderia.sql  Base de datos de esta etapa
    - Sincronizar sin duplicar al volver la conexión.
    - Copia de seguridad y prueba de restauración.
 
-Todo lo que se cargue ahora (productos, fotos, proveedores y entradas) se sigue usando tal cual en las próximas etapas.
+Las ventas, reservas y cobros también van a ser por local: cada venta descuenta del local donde se hace.
+
+Todo lo que se cargue ahora (productos, fotos, proveedores, entradas y envíos) se sigue usando tal cual en las próximas etapas.

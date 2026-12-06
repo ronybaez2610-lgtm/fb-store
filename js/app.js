@@ -6,6 +6,8 @@ import { TIENDA, VERSION } from './config.js';
 
 const raiz = document.getElementById('app');
 let perfil = null;
+let locales = [];      // locales activos (Carapeguá es el central)
+let localSel = null;   // local que se está mirando; null = todos los locales
 let marco = null;      // estructura con menú, se arma una vez por sesión
 let turno = 0;         // evita que una vista lenta pise a la siguiente
 
@@ -14,6 +16,7 @@ const MENU = [
   { id: 'productos', ruta: '/productos', icono: 'productos', texto: 'Productos' },
   { id: 'inventario', ruta: '/inventario', icono: 'inventario', texto: 'Inventario' },
   { id: 'compras', ruta: '/compras', icono: 'compras', texto: 'Compras' },
+  { id: 'envios', ruta: '/envios', icono: 'envio', texto: 'Envíos', locales: true },
   { id: 'ventas', ruta: '/ventas', icono: 'ventas', texto: 'Ventas', pronto: true },
   { id: 'facturacion', ruta: '/facturacion', icono: 'facturacion', texto: 'Facturación', pronto: true },
   { id: 'usuarios', ruta: '/usuarios', icono: 'usuarios', texto: 'Usuarios', admin: true, sep: true },
@@ -31,6 +34,9 @@ const RUTAS = [
   { re: /^\/compras\/proveedores$/, nav: 'compras', modulo: () => import('./views/compras.js'), extra: 'proveedores' },
   { re: /^\/compras\/nueva$/, nav: 'compras', permiso: 'compras', modulo: () => import('./views/compra_form.js') },
   { re: /^\/compras\/([0-9a-f-]{36})$/, nav: 'compras', modulo: () => import('./views/compras.js'), extra: 'detalle' },
+  { re: /^\/envios$/, nav: 'envios', modulo: () => import('./views/envios.js') },
+  { re: /^\/envios\/nuevo$/, nav: 'envios', permiso: 'enviar', modulo: () => import('./views/envio_form.js') },
+  { re: /^\/envios\/([0-9a-f-]{36})$/, nav: 'envios', modulo: () => import('./views/envios.js'), extra: 'detalle' },
   { re: /^\/ventas$/, nav: 'ventas', modulo: () => import('./views/pronto.js'), extra: 'ventas' },
   { re: /^\/facturacion$/, nav: 'facturacion', modulo: () => import('./views/pronto.js'), extra: 'facturacion' },
   { re: /^\/usuarios$/, nav: 'usuarios', permiso: 'admin', modulo: () => import('./views/usuarios.js') },
@@ -40,6 +46,7 @@ const RUTAS = [
 export function puede(p) {
   if (!perfil?.activo) return false;
   if (p === 'admin') return perfil.es_admin;
+  if (p === 'enviar') return perfil.es_admin || perfil.perm_mercaderia || perfil.perm_compras;
   return perfil.es_admin || !!perfil[`perm_${p}`];
 }
 export const ir = ruta => { location.hash = '#' + ruta; };
@@ -48,22 +55,43 @@ const consulta = () => new URLSearchParams(location.hash.split('?')[1] || '');
 
 async function cargarPerfil() {
   const s = sesion();
-  const filas = await db.select('perfiles', { id: `eq.${s.user.id}` });
+  const [filas, ls] = await Promise.all([
+    db.select('perfiles', { id: `eq.${s.user.id}` }),
+    db.select('locales', { order: 'orden.asc' }).catch(e => { if (e.code === 'offline') throw e; return []; }),
+  ]);
   const p = filas[0];
   if (!p || !p.activo) {
     await salir();
     throw new Error('Tu usuario está desactivado o no tiene perfil. Hablá con el administrador.');
   }
   perfil = p;
-  try { localStorage.setItem('fbstore.perfil', JSON.stringify(p)); } catch { /* sin espacio */ }
+  locales = ls.filter(l => l.activo);
+  try {
+    localStorage.setItem('fbstore.perfil', JSON.stringify(p));
+    localStorage.setItem('fbstore.locales', JSON.stringify(locales));
+  } catch { /* sin espacio */ }
+  elegirLocal();
 }
 
 function perfilGuardado() {
   try {
     const p = JSON.parse(localStorage.getItem('fbstore.perfil'));
-    return p && p.activo && p.id === sesion()?.user?.id ? p : null;
+    if (!(p && p.activo && p.id === sesion()?.user?.id)) return null;
+    locales = JSON.parse(localStorage.getItem('fbstore.locales')) || [];
+    return p;
   } catch { return null; }
 }
+
+// El local que se mira en este equipo: el último elegido, o el de la persona, o el central.
+function elegirLocal() {
+  let guardado = null;
+  try { guardado = localStorage.getItem('fbstore.local'); } catch { /* nada */ }
+  if (locales.length < 2) localSel = locales[0]?.id ?? null;
+  else if (guardado === 'todos') localSel = null;
+  else if (locales.some(l => String(l.id) === guardado)) localSel = Number(guardado);
+  else localSel = locales.some(l => l.id === perfil.local_id) ? perfil.local_id : (locales.find(l => l.es_central) || locales[0]).id;
+}
+const nombreLocal = id => locales.find(l => l.id === id)?.nombre || '';
 
 function armarMarco() {
   const vista = h('main', { class: 'vista', id: 'vista' });
@@ -71,6 +99,7 @@ function armarMarco() {
   const nav = h('nav', { class: 'nav', 'aria-label': 'Secciones' });
   for (const m of MENU) {
     if (m.admin && !perfil.es_admin) continue;
+    if (m.locales && locales.length < 2) continue;
     if (m.sep) nav.appendChild(h('div', { class: 'nav-sep' }));
     const a = h('a', { href: '#' + m.ruta }, icono(m.icono), h('span', null, m.texto), m.pronto ? h('span', { class: 'pronto' }, 'Pronto') : null);
     enlaces.set(m.id, [a]);
@@ -108,7 +137,7 @@ function armarMarco() {
       e.stopPropagation();
       if (hoja) return cerrarHoja();
       hoja = h('div', { class: 'hoja-mas' },
-        MENU.filter(m => !['inicio', 'productos', 'inventario', 'compras'].includes(m.id) && (!m.admin || perfil.es_admin))
+        MENU.filter(m => !['inicio', 'productos', 'inventario', 'compras'].includes(m.id) && (!m.admin || perfil.es_admin) && (!m.locales || locales.length > 1))
           .map(m => h('a', { href: '#' + m.ruta, onclick: cerrarHoja }, icono(m.icono), m.texto, m.pronto ? h('span', { class: 'chip chip-chico', style: { marginLeft: 'auto' } }, 'Pronto') : null)),
         h('button', { type: 'button', onclick: () => { cerrarHoja(); cambiarClave(); } }, icono('escudo'), 'Cambiar mi contraseña'),
         h('button', { type: 'button', onclick: cerrarSesion }, icono('salir'), 'Cerrar sesión'));
@@ -117,14 +146,45 @@ function armarMarco() {
   }, icono('menu'), 'Más'));
   document.addEventListener('click', e => { if (hoja && !hoja.contains(e.target)) cerrarHoja(); });
 
+  // selector de local (con dos o más locales); si hay uno solo, se muestra la ciudad
+  let menuLocal = null;
+  const cerrarLocales = () => { menuLocal?.remove(); menuLocal = null; };
+  const textoLocal = h('span', null, localSel ? nombreLocal(localSel) : 'Todos los locales');
+  const selector = locales.length > 1
+    ? h('button', {
+        class: 'selector-local', type: 'button', 'aria-label': 'Elegir local', 'aria-haspopup': 'true',
+        onclick: e => {
+          e.stopPropagation();
+          if (menuLocal) return cerrarLocales();
+          const r = e.currentTarget.getBoundingClientRect();
+          const opcion = (id, texto, sub) => h('button', {
+            type: 'button', class: localSel === id ? 'activo' : '',
+            onclick: () => {
+              cerrarLocales();
+              localSel = id;
+              try { localStorage.setItem('fbstore.local', id == null ? 'todos' : String(id)); } catch { /* nada */ }
+              textoLocal.textContent = id ? nombreLocal(id) : 'Todos los locales';
+              mostrar();
+            },
+          }, icono(id ? 'lugar' : 'inventario'), h('span', null, h('strong', null, texto), sub ? h('small', null, sub) : null),
+            localSel === id ? icono('check') : null);
+          menuLocal = h('div', { class: 'menu-usuario menu-local', style: { left: `${Math.max(8, r.left)}px`, top: `${r.bottom + 8}px`, right: 'auto' } },
+            locales.map(l => opcion(l.id, l.nombre, l.es_central ? 'Local central' : null)),
+            opcion(null, 'Todos los locales', 'Suma de los locales'));
+          document.body.appendChild(menuLocal);
+        },
+      }, icono('lugar'), textoLocal, icono('abajo'))
+    : h('div', { class: 'barra-dato' }, icono('lugar'), TIENDA.ciudad);
+  document.addEventListener('click', cerrarLocales);
+
   const el = h('div', { class: 'app' },
     h('aside', { class: 'lateral' },
       h('a', { class: 'lateral-marca', href: '#/', style: { color: 'inherit' } }, logo(), h('strong', null, TIENDA.nombre)),
       nav, h('div', { class: 'lateral-pie' }, `Versión ${VERSION}`)),
     h('div', { class: 'contenido' },
-      h('header', { class: 'barra' },
-        h('div', { class: 'barra-titulo' }, logo(), TIENDA.nombre),
-        h('div', { class: 'barra-dato' }, icono('lugar'), TIENDA.ciudad),
+      h('header', { class: `barra${locales.length > 1 ? ' con-locales' : ''}` },
+        h('div', { class: 'barra-titulo' }, logo(), h('span', { class: 'barra-nombre' }, TIENDA.nombre)),
+        selector,
         h('div', { class: 'barra-sep' }),
         h('div', { class: 'barra-dato num' }, icono('calendario'), fecha(new Date())),
         avatar),
@@ -180,7 +240,8 @@ async function mostrar() {
   window.scrollTo(0, 0);
   try {
     const mod = await r.modulo();
-    const ctx = { params: ruta.match(r.re).slice(1), query: consulta(), extra: r.extra, perfil, puede, ir, sigue: () => mio === turno };
+    const ctx = { params: ruta.match(r.re).slice(1), query: consulta(), extra: r.extra, perfil, puede, ir, sigue: () => mio === turno,
+                  locales, local: localSel, nombreLocal };
     const nodo = await mod.default(ctx);
     if (mio !== turno) return;
     vaciar(vista).appendChild(nodo);
@@ -193,7 +254,7 @@ async function mostrar() {
 }
 
 async function mostrarIngreso(mensaje) {
-  perfil = null; marco = null;
+  perfil = null; marco = null; locales = []; localSel = null;
   const { default: ingreso } = await import('./views/ingreso.js');
   vaciar(raiz).appendChild(ingreso({ mensaje, alIngresar: () => mostrar() }));
   document.title = `Ingresar · ${TIENDA.nombre}`;

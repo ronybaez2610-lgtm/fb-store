@@ -2,7 +2,8 @@
 import { db, fotos } from '../api.js';
 import { h, icono, num, gs, uuid, hoyISO, normal, aviso, vaciar, campo, inputGs, nEntrada } from '../ui.js';
 
-export default async function compraForm({ query, ir }) {
+export default async function compraForm({ query, ir, locales, local, perfil }) {
+  const varios = locales.length > 1;
   const [variantes, provs] = await Promise.all([
     db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }),
     db.select('v_proveedores', { order: 'nombre.asc' }),
@@ -13,6 +14,9 @@ export default async function compraForm({ query, ir }) {
   const items = [];                   // { v, cantidad, costo }
 
   const fechaEl = h('input', { class: 'input', type: 'date', value: hoyISO(), max: hoyISO() });
+  // local que recibe: el que se está mirando, o el de la persona, o el central
+  const porDefecto = local || perfil.local_id || locales.find(l => l.es_central)?.id;
+  const localEl = varios ? h('select', { class: 'select' }, locales.map(l => h('option', { value: String(l.id), selected: l.id === porDefecto }, l.nombre + (l.es_central ? ' (central)' : '')))) : null;
   const modo = h('div', { class: 'opciones', role: 'radiogroup' });
   const zonaProv = h('div');
   const selProv = h('select', { class: 'select' }, h('option', { value: '' }, 'Elegí un proveedor'), provs.filter(p => p.activo).map(p => h('option', { value: p.id }, p.nombre)));
@@ -115,12 +119,12 @@ export default async function compraForm({ query, ir }) {
     guardarBtn.disabled = true; guardarBtn.textContent = 'Registrando…';
     try {
       const r = await db.rpc('registrar_compra', {
-        id, fecha: fechaEl.value || hoyISO(), nota: nota.value,
+        id, fecha: fechaEl.value || hoyISO(), nota: nota.value, local_id: localEl ? Number(localEl.value) : undefined,
         proveedor_id: modoProv === 'existente' ? selProv.value : null,
         proveedor_nuevo: modoProv === 'nuevo' ? { id: provNuevoId, nombre: nomProv.value, telefono: telProv.value } : null,
         items: validos.map(i => ({ variante_id: i.v.id, cantidad: i.cantidad, costo_unitario: i.costo })),
       });
-      aviso(`Entrada ${nEntrada(r.numero)} registrada: ${num(r.unidades)} unidades sumadas al stock.`);
+      aviso(`Entrada ${nEntrada(r.numero)} registrada: ${num(r.unidades)} unidades sumadas al stock${r.local && varios ? ` de ${r.local}` : ''}.`);
       ir('/compras/' + id);
     } catch (ex) {
       aviso(ex.message, 'error');
@@ -132,7 +136,7 @@ export default async function compraForm({ query, ir }) {
     h('div', { class: 'miga' }, h('a', { href: '#/compras' }, 'Compras'), '/', h('span', null, 'Nueva entrada')),
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Nueva entrada'), h('div', { class: 'sub' }, 'Suma al stock la mercadería recibida.'))),
     h('div', { class: 'tarjeta tarjeta-pad', style: { marginBottom: '20px' } },
-      h('div', { class: 'form-grid' }, campo('Fecha de recepción', fechaEl), h('div')),
+      h('div', { class: 'form-grid' }, campo('Fecha de recepción', fechaEl), localEl ? campo('Local que recibe', localEl) : h('div')),
       h('div', { class: 'campo-etq', style: { marginBottom: '10px' } }, 'Proveedor (opcional)'), modo, zonaProv),
     h('div', { class: 'tarjeta', style: { marginBottom: '20px' } },
       h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Artículos recibidos'), h('div', { class: 'acciones' }, totales)),

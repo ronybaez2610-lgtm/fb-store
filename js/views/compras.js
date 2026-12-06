@@ -12,8 +12,11 @@ export default async function compras(ctx) {
   return lista(ctx);
 }
 
-async function lista({ puede, ir }) {
-  const filas = await db.todos('v_compras', { order: 'creado_en.desc' });
+async function lista({ puede, ir, locales, local, nombreLocal }) {
+  const varios = locales.length > 1;
+  const todas = await db.todos('v_compras', { order: 'creado_en.desc' });
+  // con un local elegido se ven las entradas de ese local
+  const filas = varios && local ? todas.filter(c => c.local_id === local) : todas;
   const buscar = h('input', { class: 'input', type: 'search', placeholder: 'Buscar por número o proveedor…', 'aria-label': 'Buscar' });
   const est = h('select', { class: 'select', 'aria-label': 'Estado' },
     [['', 'Todas'], ['vigentes', 'Vigentes'], ['anuladas', 'Anuladas']].map(([v, t]) => h('option', { value: v }, t)));
@@ -26,6 +29,7 @@ async function lista({ puede, ir }) {
       h('td', null, h('strong', { class: 'codigo' }, nEntrada(c.numero))),
       h('td', { class: 'num', 'data-etq': 'Fecha' }, fecha(c.fecha)),
       h('td', { 'data-movil': 'ancho' }, c.proveedor || h('span', { class: 'tenue' }, 'Sin proveedor')),
+      varios && !local ? h('td', { 'data-etq': 'Local' }, c.local) : null,
       h('td', { class: 'der num', 'data-etq': 'Unidades' }, num(c.unidades)),
       h('td', { class: 'der num', 'data-etq': 'Costo', 'data-movil': c.costo_total ? null : 'ocultar' }, c.costo_total ? gs(c.costo_total) : h('span', { class: 'tenue' }, '—')),
       h('td', { 'data-etq': 'Registró' }, c.registrado_por),
@@ -35,18 +39,22 @@ async function lista({ puede, ir }) {
   aplicar();
   const nueva = puede('compras') ? h('a', { class: 'btn btn-primario', href: '#/compras/nueva' }, icono('mas'), 'Nueva entrada') : null;
   return h('div', { 'data-titulo': 'Compras' },
-    h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Compras'), h('div', { class: 'sub' }, 'Cada entrada guarda la fecha, el proveedor (si hay) y las cantidades recibidas.')),
+    h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Compras'), h('div', { class: 'sub' },
+      varios ? (local ? `Entradas de mercadería en ${nombreLocal(local)}.` : 'Entradas de mercadería de todos los locales.')
+        : 'Cada entrada guarda la fecha, el proveedor (si hay) y las cantidades recibidas.')),
       h('div', { class: 'acciones' }, nueva)),
     pestanas('entradas'),
     filas.length ? [
       h('div', { class: 'filtros' }, h('div', { class: 'input-ico' }, icono('buscar'), buscar), est),
       h('div', { class: 'tarjeta' }, h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
         h('thead', null, h('tr', null, h('th', null, 'Entrada'), h('th', null, 'Fecha'), h('th', null, 'Proveedor'),
-          h('th', { class: 'der' }, 'Unidades'), h('th', { class: 'der' }, 'Costo'), h('th', null, 'Registró'), h('th', null, 'Estado'))),
-        cuerpo)))] : vacio('Todavía no hay entradas', 'Cuando llegue mercadería, registrala acá para sumar el stock. El proveedor es opcional.', nueva?.cloneNode(true)));
+          varios && !local ? h('th', null, 'Local') : null, h('th', { class: 'der' }, 'Unidades'), h('th', { class: 'der' }, 'Costo'), h('th', null, 'Registró'), h('th', null, 'Estado'))),
+        cuerpo)))] : vacio(varios && local && todas.length ? `Sin entradas en ${nombreLocal(local)}` : 'Todavía no hay entradas',
+          varios && local && todas.length ? 'Elegí "Todos los locales" arriba para ver las entradas de los otros locales.'
+            : 'Cuando llegue mercadería, registrala acá para sumar el stock. El proveedor es opcional.', nueva?.cloneNode(true)));
 }
 
-async function detalle({ params, puede, ir }) {
+async function detalle({ params, puede, ir, locales }) {
   const c = await db.rpc('detalle_compra', { id: params[0] });
   if (!c) throw new Error('La entrada no existe.');
   const mini = r => h('div', { class: 'mini' }, r ? h('img', { src: fotos.url(r, true), alt: '', loading: 'lazy' }) : icono('imagen'));
@@ -86,6 +94,7 @@ async function detalle({ params, puede, ir }) {
         c.anulada_en ? h('span', { class: 'chip chip-peligro' }, 'Anulada') : h('span', { class: 'chip chip-ok' }, 'Registrada')),
       h('div', { class: 'datos-fila' },
         dato('Fecha de recepción', fecha(c.fecha)),
+        c.local && locales.length > 1 ? dato('Local que recibió', c.local) : null,
         dato('Proveedor', c.proveedor || 'Sin proveedor'),
         dato('Registró', c.registrado_por),
         c.nota ? dato('Nota', c.nota) : null)),

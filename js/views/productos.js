@@ -1,10 +1,16 @@
 // Catálogo de productos: una tarjeta por modelo y color, con foto, precio y disponibilidad.
 import { db, fotos } from '../api.js';
-import { h, icono, gs, unidades, normal, vacio, vaciar } from '../ui.js';
+import { h, icono, gs, num, unidades, normal, vacio, vaciar } from '../ui.js';
 
 const CLAVE = 'fbstore.catalogo';
 
-export default async function productos({ puede, ir }) {
+export default async function productos({ puede, ir, locales, local, nombreLocal }) {
+  const varios = locales.length > 1;
+  // disponibilidad en el local elegido (o en todos)
+  const enLocal = p => (varios && local && p.por_local?.[local]) ? p.por_local[local] : { disponible: p.disponible, talles: p.talles_disponibles };
+  const otros = p => !varios || !p.por_local ? [] : Object.entries(p.por_local)
+    .filter(([id, x]) => (!local || Number(id) !== local) && x.disponible > 0)
+    .map(([id, x]) => `${local ? '+' : ''}${num(x.disponible)} en ${nombreLocal(Number(id))}`);
   const [filas, categorias] = await Promise.all([
     db.todos('v_catalogo', { order: 'categoria_id.asc,nombre.asc,color.asc' }),
     db.select('categorias', { order: 'orden.asc' }),
@@ -23,7 +29,7 @@ export default async function productos({ puede, ir }) {
   const centinela = h('div', { style: { height: '1px' } });
   let lista = [], hechos = 0;
 
-  const tarjeta = p => h('article', {
+  const tarjeta = p => { const l = enLocal(p), extra = otros(p); return h('article', {
     class: 'tarjeta producto', tabindex: '0', role: 'link',
     onclick: () => ir(`/productos/${p.modelo_id}?color=${p.color_id}`),
     onkeydown: e => { if (e.key === 'Enter') ir(`/productos/${p.modelo_id}?color=${p.color_id}`); },
@@ -34,10 +40,11 @@ export default async function productos({ puede, ir }) {
   h('div', { class: 'producto-cuerpo' },
     h('h3', null, p.nombre),
     h('div', { class: 'tenue' }, [p.marca, p.color].filter(Boolean).join(' · ')),
-    p.talles_disponibles.length ? h('div', { class: 'talles' }, p.talles_disponibles.slice(0, 8).map(t => h('span', null, t)),
-      p.talles_disponibles.length > 8 ? h('span', null, `+${p.talles_disponibles.length - 8}`) : null) : null,
+    l.talles.length ? h('div', { class: 'talles' }, l.talles.slice(0, 8).map(t => h('span', null, t)),
+      l.talles.length > 8 ? h('span', null, `+${l.talles.length - 8}`) : null) : null,
     h('div', { class: 'producto-pie' }, h('strong', null, gs(p.precio)),
-      p.disponible > 0 ? h('span', { class: 'chip chip-ok chip-chico' }, unidades(p.disponible, p.unidad)) : h('span', { class: 'chip chip-peligro chip-chico' }, 'Sin stock'))));
+      l.disponible > 0 ? h('span', { class: 'chip chip-ok chip-chico' }, unidades(l.disponible, p.unidad)) : h('span', { class: 'chip chip-peligro chip-chico' }, local && varios ? 'Sin stock acá' : 'Sin stock')),
+    extra.length ? h('div', { class: 'producto-otros' }, icono('lugar'), extra.join(' · ')) : null)); };
 
   // se pintan de a 40 tarjetas para que el desplazamiento sea fluido
   const masTarjetas = () => {
@@ -54,11 +61,11 @@ export default async function productos({ puede, ir }) {
     const q = normal(f.q).split(/\s+/).filter(Boolean);
     lista = filas.filter(p =>
       (f.ver === 'inactivos' ? !p.activo : p.activo) &&
-      (f.ver !== 'stock' || p.disponible > 0) && (f.ver !== 'sin' || p.disponible <= 0) &&
+      (f.ver !== 'stock' || enLocal(p).disponible > 0) && (f.ver !== 'sin' || enLocal(p).disponible <= 0) &&
       (!f.cat || String(p.categoria_id) === f.cat) &&
       q.every(w => normal(`${p.nombre} ${p.marca || ''} ${p.color} ${p.categoria}`).includes(w)));
     vaciar(grilla); hechos = 0; masTarjetas();
-    contador.textContent = `${lista.length} ${lista.length === 1 ? 'producto' : 'productos'}`;
+    contador.textContent = `${lista.length} ${lista.length === 1 ? 'producto' : 'productos'}${varios ? ` · stock de ${local ? nombreLocal(local) : 'todos los locales'}` : ''}`;
   };
   let espera;
   buscar.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(aplicar, 120); });

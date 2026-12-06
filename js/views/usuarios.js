@@ -73,9 +73,11 @@ function blanquearClave(p) {
   });
 }
 
-function editar(p, yo) {
+function editar(p, yo, locales) {
   const esYo = p.id === yo.id;
   const nombre = h('input', { class: 'input', value: p.nombre, maxlength: 60 });
+  const localEl = locales.length > 1 ? h('select', { class: 'select' }, h('option', { value: '' }, 'Sin local fijo (arranca en el central)'),
+    locales.map(l => h('option', { value: String(l.id), selected: l.id === p.local_id }, l.nombre))) : null;
   const casillas = {};
   const casilla = (clave, titulo, ayuda, attrs = {}) => {
     const c = h('input', { type: 'checkbox', checked: !!p[clave], ...attrs });
@@ -91,7 +93,7 @@ function editar(p, yo) {
   return ventana({
     titulo: `Editar a ${p.nombre}`, ancho: 560,
     cuerpo: [
-      campo('Nombre', nombre),
+      localEl ? h('div', { class: 'form-grid' }, campo('Nombre', nombre), campo('Local habitual', localEl, 'La app arranca mostrando este local.')) : campo('Nombre', nombre),
       h('div', { class: 'campo-etq', style: { marginBottom: '10px' } }, 'Perfil sugerido'),
       h('div', { class: 'opciones' }, SUGERIDOS.map(([t, v]) => h('button', {
         type: 'button', class: 'btn btn-chico',
@@ -106,6 +108,7 @@ function editar(p, yo) {
       accion: async () => {
         if (!nombre.value.trim()) { aviso('Escribí el nombre.', 'error'); nombre.focus(); return false; }
         const cambios = { id: p.id, nombre: nombre.value.trim() };
+        if (localEl) cambios.local_id = localEl.value ? Number(localEl.value) : null;
         for (const [k, c] of Object.entries(casillas)) cambios[k] = c.checked;
         return db.rpc('admin_guardar_perfil', cambios);
       },
@@ -119,7 +122,8 @@ function chipsPermisos(p) {
   return l.length ? l : [h('span', { class: 'chip chip-chico' }, 'Solo consulta')];
 }
 
-export default async function usuarios({ perfil }) {
+export default async function usuarios({ perfil, locales }) {
+  const nombreLocal = id => locales.find(l => l.id === id)?.nombre;
   const cuerpo = h('div');
   async function cargar() {
     const filas = await db.select('perfiles', { order: 'creado_en.asc' });
@@ -128,13 +132,14 @@ export default async function usuarios({ perfil }) {
         h('thead', null, h('tr', null, h('th', null, 'Persona'), h('th', null, 'Permisos'), h('th', null, 'Estado'), h('th', null, 'Alta'), h('th', null, ''))),
         h('tbody', null, filas.map(p => h('tr', { class: p.activo ? '' : 'inactivo' },
           h('td', { 'data-movil': 'ancho' }, h('div', { class: 'persona' }, h('span', { class: 'avatar avatar-chico' }, iniciales(p.nombre)),
-            h('div', null, h('strong', null, p.nombre, p.id === perfil.id ? h('span', { class: 'tenue' }, ' (vos)') : null), h('span', null, `@${p.usuario}`)))),
+            h('div', null, h('strong', null, p.nombre, p.id === perfil.id ? h('span', { class: 'tenue' }, ' (vos)') : null),
+              h('span', null, `@${p.usuario}${locales.length > 1 && p.local_id ? ` · ${nombreLocal(p.local_id)}` : ''}`)))),
           h('td', { 'data-movil': 'ancho' }, h('div', { class: 'permisos' }, chipsPermisos(p))),
           h('td', null, p.activo ? h('span', { class: 'chip chip-ok' }, 'Activo') : h('span', { class: 'chip chip-peligro' }, 'Desactivado')),
           h('td', { class: 'num', 'data-etq': 'Alta' }, fecha(p.creado_en)),
           h('td', { class: 'der', 'data-movil': 'ancho' }, h('div', { class: 'acciones-fila' },
             h('button', { class: 'btn btn-chico', type: 'button', onclick: async () => {
-              const r = await editar(p, perfil);
+              const r = await editar(p, perfil, locales);
               if (!r) return;
               if (r.id === perfil.id) perfil.nombre = r.nombre;
               aviso(`Permisos de ${r.nombre} guardados.`); cargar();

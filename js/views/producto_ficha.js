@@ -1,13 +1,16 @@
 // Ficha de producto: fotos, colores, talles con código y existencias, e historial de movimientos.
 import { db, fotos } from '../api.js';
-import { h, icono, gs, num, unidades, fechaHora, nEntrada, chipEstado, vaciar } from '../ui.js';
+import { h, icono, gs, num, unidades, fechaHora, nEntrada, nEnvio, chipEstado, vaciar } from '../ui.js';
 
 export const TIPOS = {
   entrada: 'Entrada', anulacion_entrada: 'Anulación de entrada', ajuste: 'Ajuste', reserva: 'Reserva',
   liberacion: 'Reserva liberada', entrega: 'Entrega', venta_mostrador: 'Venta de mostrador', anulacion_venta: 'Anulación de venta',
+  envio: 'Envío a otro local', recepcion: 'Llegada de envío', anulacion_envio: 'Envío anulado',
 };
 
-export default async function ficha({ params, query, puede, ir }) {
+export default async function ficha({ params, query, puede, ir, locales, local, nombreLocal }) {
+  const varios = locales.length > 1;
+  const enLocal = (v, id) => v.por_local?.find(x => x.local_id === id) || { fisico: 0, reservado: 0, disponible: 0 };
   const m = await db.rpc('detalle_modelo', { id: params[0] });
   if (!m) throw new Error('El producto no existe.');
   let color = m.colores.find(c => c.id === query.get('color')) || m.colores.find(c => c.activo) || m.colores[0];
@@ -44,28 +47,39 @@ export default async function ficha({ params, query, puede, ir }) {
       h('dl', { class: 'lista-datos', style: { marginTop: '10px' } },
         h('dt', null, 'Color'), h('dd', null, color.nombre),
         h('dt', null, 'Precio de venta'), h('dd', { class: 'num' }, gs(m.precio)),
-        h('dt', null, 'Disponible'), h('dd', { class: 'num' }, unidades(disp, m.unidad)),
+        h('dt', null, varios ? 'Disponible (total)' : 'Disponible'), h('dd', { class: 'num' }, unidades(disp, m.unidad)),
+        varios ? locales.map(l => [h('dt', null, `En ${l.nombre}`),
+          h('dd', { class: `num${l.id === local ? ' dd-sel' : ''}` }, unidades(vs.reduce((a, v) => a + enLocal(v, l.id).disponible, 0), m.unidad))]) : null,
+        varios && vs.some(v => v.en_camino) ? [h('dt', null, 'En camino'), h('dd', { class: 'num' }, unidades(vs.reduce((a, v) => a + (v.en_camino || 0), 0), m.unidad))] : null,
         res ? [h('dt', null, 'Reservado'), h('dd', { class: 'num' }, unidades(res, m.unidad))] : null,
         h('dt', null, 'Cargado por'), h('dd', null, m.creado_por)),
       h('div', { style: { display: 'flex', gap: '12px', marginTop: '22px', flexWrap: 'wrap' } },
         puede('mercaderia') ? h('a', { class: 'btn btn-primario', href: `#/productos/${m.id}/editar`, style: { flex: 1 } }, icono('editar'), 'Editar producto') : null,
-        puede('compras') ? h('a', { class: 'btn', href: `#/compras/nueva?color=${color.id}`, style: { flex: 1 } }, icono('compras'), 'Registrar entrada') : null));
+        puede('compras') ? h('a', { class: 'btn', href: `#/compras/nueva?color=${color.id}`, style: { flex: 1 } }, icono('compras'), 'Registrar entrada') : null,
+        varios && puede('enviar') ? h('a', { class: 'btn', href: `#/envios/nuevo?color=${color.id}`, style: { flex: '1 1 100%' } }, icono('envio'), 'Enviar a otro local') : null));
   }
 
   function talles() {
     return h('div', { class: 'tarjeta', style: { marginTop: '24px' } },
       h('div', { class: 'tarjeta-cab' }, h('h2', null, `Talles · ${color.nombre}`)),
       color.variantes.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
-        h('thead', null, h('tr', null, h('th', null, 'Talle'), h('th', null, 'Código'), h('th', { class: 'der' }, 'Stock'),
-          h('th', { class: 'der' }, 'Reservado'), h('th', { class: 'der' }, 'Disponible'), h('th', { class: 'der' }, 'Mínimo'), h('th', null, 'Estado'))),
+        h('thead', null, h('tr', null, h('th', null, 'Talle'), h('th', null, 'Código'),
+          varios
+            ? [...locales.map(l => h('th', { class: `der${l.id === local ? ' col-sel' : ''}` }, l.nombre)), h('th', { class: 'der' }, 'Total')]
+            : [h('th', { class: 'der' }, 'Stock'), h('th', { class: 'der' }, 'Reservado'), h('th', { class: 'der' }, 'Disponible')],
+          h('th', { class: 'der' }, 'Mínimo'), h('th', null, 'Estado'))),
         h('tbody', null, color.variantes.map(v => h('tr', { class: v.activo ? '' : 'tenue' },
           h('td', null, h('strong', null, `Talle ${v.talle}`),
             m.usa_escalas && (v.talle_eur || v.talle_br || v.talle_uk || v.talle_us)
               ? h('div', { class: 'escalas' }, [['EUR', v.talle_eur], ['BR', v.talle_br], ['UK', v.talle_uk], ['US', v.talle_us]].filter(x => x[1]).map(x => `${x[0]} ${x[1]}`).join(' · ')) : null),
           h('td', { class: 'codigo' }, v.codigo),
-          h('td', { class: 'der num', 'data-etq': 'Stock' }, num(v.fisico)),
-          h('td', { class: 'der num', 'data-etq': 'Reservado', 'data-movil': v.reservado ? null : 'ocultar' }, num(v.reservado)),
-          h('td', { class: 'der num', 'data-etq': 'Disponible' }, h('strong', null, num(v.disponible))),
+          varios
+            ? [...locales.map(l => { const x = enLocal(v, l.id); return h('td', { class: `der num${l.id === local ? ' col-sel' : ''}`, 'data-etq': l.nombre },
+                  h('strong', null, num(x.disponible)), x.reservado ? h('div', { class: 'tenue' }, `${num(x.reservado)} reserv.`) : null); }),
+              h('td', { class: 'der num', 'data-etq': 'Total' }, num(v.disponible), v.en_camino ? h('div', { class: 'tenue' }, `+${num(v.en_camino)} en camino`) : null)]
+            : [h('td', { class: 'der num', 'data-etq': 'Stock' }, num(v.fisico)),
+              h('td', { class: 'der num', 'data-etq': 'Reservado', 'data-movil': v.reservado ? null : 'ocultar' }, num(v.reservado)),
+              h('td', { class: 'der num', 'data-etq': 'Disponible' }, h('strong', null, num(v.disponible)))],
           h('td', { class: 'der num', 'data-etq': 'Mínimo' }, num(v.stock_minimo)),
           h('td', null, v.activo ? chipEstado(v.estado) : h('span', { class: 'chip' }, 'Inactivo'))))))) :
         h('div', { class: 'tarjeta-pad tenue' }, 'Este color no tiene talles.'));
@@ -78,16 +92,20 @@ export default async function ficha({ params, query, puede, ir }) {
     db.select('v_movimientos', { variante_id: `in.(${ids.join(',')})`, order: 'creado_en.desc', limit: 40 }).then(filas => {
       const porId = Object.fromEntries(color.variantes.map(v => [v.id, v]));
       caja.lastChild.replaceWith(filas.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
-        h('thead', null, h('tr', null, h('th', null, 'Fecha'), h('th', null, 'Movimiento'), h('th', null, 'Talle'),
-          h('th', { class: 'der' }, 'Cantidad'), h('th', { class: 'der' }, 'Stock final'), h('th', null, 'Registró'))),
-        h('tbody', null, filas.map(f => h('tr', { class: f.compra_id ? 'clic' : '', onclick: f.compra_id ? () => ir('/compras/' + f.compra_id) : null },
+        h('thead', null, h('tr', null, h('th', null, 'Fecha'), h('th', null, 'Movimiento'), varios ? h('th', null, 'Local') : null, h('th', null, 'Talle'),
+          h('th', { class: 'der' }, 'Cantidad'), h('th', { class: 'der' }, varios ? 'Queda en el local' : 'Stock final'), h('th', null, 'Registró'))),
+        h('tbody', null, filas.map(f => {
+          const destino = f.compra_id ? '/compras/' + f.compra_id : f.envio_id ? '/envios/' + f.envio_id : null;
+          return h('tr', { class: destino ? 'clic' : '', onclick: destino ? () => ir(destino) : null },
           h('td', { class: 'num' }, fechaHora(f.creado_en)),
-          h('td', null, h('strong', null, TIPOS[f.tipo] || f.tipo), f.compra_numero ? h('div', { class: 'tenue' }, nEntrada(f.compra_numero)) : null,
+          h('td', null, h('strong', null, TIPOS[f.tipo] || f.tipo),
+            f.compra_numero ? h('div', { class: 'tenue' }, nEntrada(f.compra_numero)) : f.envio_numero ? h('div', { class: 'tenue' }, nEnvio(f.envio_numero)) : null,
             f.nota ? h('div', { class: 'tenue' }, `Motivo: ${f.nota}`) : null),
+          varios ? h('td', { 'data-etq': 'Local' }, f.local || '—') : null,
           h('td', { 'data-etq': 'Talle' }, porId[f.variante_id]?.talle ?? f.codigo),
           h('td', { class: 'der num', 'data-etq': 'Cantidad' }, h('strong', { style: { color: f.d_fisico < 0 ? 'var(--rojo)' : 'var(--verde)' } }, `${f.d_fisico > 0 ? '+' : ''}${num(f.d_fisico)}`)),
           h('td', { class: 'der num', 'data-etq': 'Stock final' }, num(f.fisico_resultante)),
-          h('td', { 'data-etq': 'Registró' }, f.usuario)))))) :
+          h('td', { 'data-etq': 'Registró' }, f.usuario)); })))) :
         h('div', { class: 'tarjeta-pad tenue' }, 'Todavía no hay movimientos. Registrá una entrada para sumar stock.'));
     }).catch(e => { caja.lastChild.textContent = e.message; });
     return caja;
