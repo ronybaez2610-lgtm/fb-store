@@ -3,7 +3,7 @@
 App privada para manejar la mercadería y las ventas del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.5.0 · Mercadería y ventas, con dos locales**
+**Versión 1.5.1 · Mercadería y ventas, con dos locales**
 
 ## Qué hace esta versión
 
@@ -47,7 +47,7 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 - **Etiquetas con código de barras** para pegar en cada caja o prenda:
   - Se imprimen desde la ficha del producto (una por cada unidad que hay en el local), desde una entrada de mercadería (una por cada unidad recibida) o desde Inventario → **Etiquetas**.
   - Llevan el modelo, el color, la marca, el talle bien grande, el precio (opcional) y el código.
-  - Formatos: hoja A4 de 21 etiquetas (63,5 × 38,1 mm) o de 24 (70 × 37 mm), y rollo de impresora térmica de 50 × 25 o 60 × 40 mm.
+  - Formatos: rollo de etiquetas de 5 × 2,5 cm (el que se usa en el local, viene elegido), rollo angosto de 2,5 × 5 cm (la etiqueta sale girada), rollo de 6 × 4 cm y hoja A4 de 21 etiquetas (63,5 × 38,1 mm) o de 24 (70 × 37 mm).
   - En una hoja ya usada en parte se elige en qué etiqueta empezar. Si sale corrida, hay un ajuste fino en milímetros.
   - Al imprimir: márgenes **Ninguno**, escala **100 %** y sin encabezados ni pies de página.
 - **Lector de códigos de barras** (USB, de los que escriben como un teclado y terminan con Enter):
@@ -160,6 +160,7 @@ La prueba de respaldo y restauración con una venta y sus cobros se hace en la e
 | El lector no hace nada al escanear | Probalo en el Bloc de notas: tiene que escribir el código (ej. `BOT00010140`) y bajar de renglón. Si no baja de renglón, configurá el lector para que termine con Enter (viene en el manual, con un código para escanear). |
 | "El código … no es de una etiqueta" | Se escaneó el código del fabricante. Escaneá la etiqueta impresa desde la app. |
 | La etiqueta sale cortada, chica o corrida | En la ventana de impresión: márgenes **Ninguno**, escala **100 %** y el tamaño de papel de la etiqueta. En hojas A4 queda el **Ajuste fino**. |
+| En el rollo, cada etiqueta sale un poco más corrida que la anterior | La impresora tiene que estar en modo etiquetas, calibrada para que detecte el espacio entre una y otra (se hace desde su programa o con el botón, según el modelo). |
 
 Si alguien olvida su contraseña, el administrador la cambia en **Usuarios → Contraseña**. Cada persona puede cambiar la suya desde su menú.
 

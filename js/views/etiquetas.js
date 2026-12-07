@@ -11,14 +11,20 @@ import { TIENDA } from '../config.js';
 // anchoBarras: lo que puede ocupar el código de barras con sus márgenes en blanco (que pueden pisar el
 // relleno de la etiqueta, que también es blanco). relleno (arriba, costados, abajo) y barras (alto) solo
 // donde cambian respecto del estilo: la hoja de 24 no tiene margen y muchas impresoras no llegan al borde.
+// girar: el rollo es angosto y la etiqueta corre a lo largo; se imprime el mismo diseño girado 90°.
 export const FORMATOS = {
+  r50x25: { nombre: 'Rollo de etiquetas de 5 × 2,5 cm', detalle: 'Para el rollo de 5 cm de ancho. En la impresora, elegí el papel de 50 × 25 mm.',
+            ancho: 50, alto: 25, estilo: 'chica', anchoBarras: 49.5 },
+  r25x50: { nombre: 'Rollo angosto de 2,5 × 5 cm', detalle: 'Para el rollo de 2,5 cm de ancho: la etiqueta sale girada, a lo largo. En la impresora, papel de 25 × 50 mm.',
+            ancho: 50, alto: 25, estilo: 'chica', anchoBarras: 49.5, girar: true },
+  r60x40: { nombre: 'Rollo de etiquetas de 6 × 4 cm', detalle: 'Para el rollo de 6 cm de ancho. En la impresora, elegí el papel de 60 × 40 mm.',
+            ancho: 60, alto: 40, estilo: 'grande', anchoBarras: 59 },
   a4_21: { nombre: 'Hoja A4 · 21 etiquetas', detalle: 'Etiquetas de 63,5 × 38,1 mm: 3 columnas y 7 filas. En la impresora, papel A4.',
            ancho: 63.5, alto: 38.1, estilo: 'grande', anchoBarras: 62.5, hoja: { cols: 3, filas: 7, izq: 7.25, arriba: 15.15, pasoX: 66, pasoY: 38.1 } },
   a4_24: { nombre: 'Hoja A4 · 24 etiquetas', detalle: 'Etiquetas de 70 × 37 mm: 3 columnas y 8 filas. En la impresora, papel A4.',
            ancho: 70, alto: 37, estilo: 'grande', anchoBarras: 60, relleno: [3.4, 5, 1.6], barras: 9, hoja: { cols: 3, filas: 8, izq: 0, arriba: 0.5, pasoX: 70, pasoY: 37 } },
-  r50x25: { nombre: 'Rollo térmico 50 × 25 mm', detalle: 'En la impresora, elegí el papel de 50 × 25 mm.', ancho: 50, alto: 25, estilo: 'chica', anchoBarras: 49.5 },
-  r60x40: { nombre: 'Rollo térmico 60 × 40 mm', detalle: 'En la impresora, elegí el papel de 60 × 40 mm.', ancho: 60, alto: 40, estilo: 'grande', anchoBarras: 59 },
 };
+const FORMATO_INICIAL = 'r50x25';
 // relleno a los costados (mm, el mismo del CSS), alto de las barras (mm) y ancho máximo de cada módulo (mm)
 const ESTILOS = { chica: { costado: 2, barras: 7.5, modulo: 0.25 }, grande: { costado: 3, barras: 10, modulo: 0.375 } };
 const MAX_POR_ARTICULO = 999;
@@ -57,6 +63,12 @@ export function etiqueta(v, fmt, conPrecio) {
 // Páginas para imprimir: una hoja A4 con varias etiquetas o, en el rollo, una etiqueta por página.
 // lista: un elemento por etiqueta; null deja ese lugar vacío (la hoja ya usada en parte).
 function paginas(fmt, lista, { precio, ajusteX = 0, ajusteY = 0, borde = false }) {
+  if (fmt.girar) return lista.map(v => {
+    // la página es angosta (alto × ancho); la etiqueta se gira 90° desde su esquina de arriba a la izquierda
+    const e = etiqueta(v, fmt, precio);
+    Object.assign(e.style, { position: 'absolute', left: '0', top: '0', transformOrigin: '0 0', transform: `translateX(${fmt.alto}mm) rotate(90deg)` });
+    return h('div', { class: 'pagina-rollo', style: { position: 'relative', width: `${fmt.alto}mm`, height: `${fmt.ancho - 0.3}mm` } }, e);
+  });
   if (!fmt.hoja) return lista.map(v => h('div', { class: 'pagina-rollo', style: { width: `${fmt.ancho}mm`, height: `${fmt.alto - 0.3}mm` } }, etiqueta(v, fmt, precio)));
   const { cols, filas, izq, arriba, pasoX, pasoY } = fmt.hoja;
   const porHoja = cols * filas, res = [];
@@ -100,8 +112,8 @@ export default async function etiquetas({ query, local, locales, nombreLocal, es
   }
 
   // ---- opciones (quedan guardadas en este equipo)
-  const prefs = { formato: 'a4_21', precio: true, ajusteX: 0, ajusteY: 0, borde: false, ...leerPrefs() };
-  if (!FORMATOS[prefs.formato]) prefs.formato = 'a4_21';
+  const prefs = { formato: FORMATO_INICIAL, precio: true, ajusteX: 0, ajusteY: 0, borde: false, ...leerPrefs() };
+  if (!FORMATOS[prefs.formato]) prefs.formato = FORMATO_INICIAL;
   const fmt = () => FORMATOS[prefs.formato];
   const selFormato = h('select', { class: 'select', 'aria-label': 'Formato' },
     Object.entries(FORMATOS).map(([k, f]) => h('option', { value: k, selected: k === prefs.formato }, f.nombre)));
@@ -233,7 +245,7 @@ export default async function etiquetas({ query, local, locales, nombreLocal, es
     vaciar(hoja).append(...(f.hoja && n ? paginas(f, l.slice(0, f.hoja.cols * f.hoja.filas), opciones()) : []));
     hoja.hidden = tituloHoja.hidden = !(f.hoja && n);
     pie.textContent = !n ? '' : f.hoja ? (hojas > 1 ? `Se ve la primera hoja de ${num(hojas)}.` : '')
-      : `${num(n)} ${n === 1 ? 'etiqueta' : 'etiquetas'}, una detrás de la otra en el rollo.`;
+      : `${num(n)} ${n === 1 ? 'etiqueta' : 'etiquetas'}, una detrás de la otra en el rollo${f.girar ? ', giradas a lo largo' : ''}.`;
     zoom();
   }
 
@@ -242,7 +254,7 @@ export default async function etiquetas({ query, local, locales, nombreLocal, es
     document.querySelector('.impresion')?.remove();
     if (!total()) return;
     const f = fmt();
-    const tam = f.hoja ? '210mm 297mm' : `${f.ancho}mm ${f.alto}mm`;
+    const tam = f.hoja ? '210mm 297mm' : f.girar ? `${f.alto}mm ${f.ancho}mm` : `${f.ancho}mm ${f.alto}mm`;
     document.body.appendChild(h('div', { class: 'impresion' },
       h('style', null, `@page { size: ${tam}; margin: 0; }`), paginas(f, lista(), opciones())));
   }
