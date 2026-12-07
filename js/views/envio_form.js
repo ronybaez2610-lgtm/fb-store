@@ -2,9 +2,10 @@
 // hasta que lo manden). Se eligen los locales y los artículos con su cantidad.
 // Solo se puede mandar o pedir lo que está disponible en el local de origen.
 import { db, fotos } from '../api.js';
-import { h, icono, num, uuid, normal, aviso, vaciar, campo, nEnvio, nPedido } from '../ui.js';
+import { h, icono, num, uuid, normal, aviso, vaciar, campo, nEnvio, nPedido, destacar } from '../ui.js';
+import { textoCodigo, esCodigo } from '../codigos.js';
 
-export default async function envioForm({ query, ir, locales, local, perfil, extra }) {
+export default async function envioForm({ query, ir, locales, local, perfil, extra, escaner }) {
   const pedido = extra === 'pedido';
   if (locales.length < 2) throw new Error(`Para ${pedido ? 'pedir mercadería a otro local' : 'hacer envíos'} tiene que haber al menos dos locales.`);
   const variantes = (await db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' })).filter(v => v.activo);
@@ -40,8 +41,8 @@ export default async function envioForm({ query, ir, locales, local, perfil, ext
   const filtrar = () => {
     const texto = normal(buscar.value).trim(), q = texto.split(/\s+/).filter(Boolean);
     encontrados = q.length ? variantes.filter(v => hay(v, origen()) > 0 &&
-      q.every(w => normal(`${v.codigo} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle}`).includes(w))) : [];
-    encontrados.sort((a, b) => (normal(b.codigo) === texto) - (normal(a.codigo) === texto));
+      q.every(w => normal(`${textoCodigo(v.codigo)} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle}`).includes(w))) : [];
+    encontrados.sort((a, b) => esCodigo(b.codigo, texto) - esCodigo(a.codigo, texto));
     encontrados = encontrados.slice(0, 12);
     foco = 0; pintarResultados();
   };
@@ -58,12 +59,23 @@ export default async function envioForm({ query, ir, locales, local, perfil, ext
   // ---- artículos
   const cuerpo = h('tbody');
   const totales = h('div', { class: 'tenue num', style: { fontWeight: 700 } });
-  function agregar(v, cantidad = 1) {
+  function agregar(v, cantidad = 1, escaneado = false) {
     let it = items.find(x => x.v.id === v.id);
     if (it) it.cantidad = Math.min(hay(v, origen()), it.cantidad + cantidad); else items.push(it = { v, cantidad: Math.min(cantidad, hay(v, origen())) });
     buscar.value = ''; encontrados = []; pintarResultados(); pintarItems();
-    setTimeout(() => cuerpo.querySelector(`[data-id="${v.id}"] .input-cant`)?.select(), 0);
+    const fila = cuerpo.querySelector(`[data-id="${v.id}"]`);
+    if (escaneado) { document.activeElement?.blur(); destacar(fila); }   // el próximo escaneo no cae en un campo
+    else setTimeout(() => fila?.querySelector('.input-cant')?.select(), 0);
   }
+  // cada caja que se escanea suma una unidad (hasta lo que hay en el local de origen)
+  escaner(({ codigo }) => {
+    const v = variantes.find(x => x.codigo === codigo);
+    if (!v) return aviso(`No hay ningún producto activo con el código ${codigo}.`, 'error');
+    const ya = items.find(x => x.v.id === v.id)?.cantidad || 0;
+    if (hay(v, origen()) <= ya) return aviso(ya ? `De ${v.modelo} talle ${v.talle} hay ${num(hay(v, origen()))} en ${nombre(origen())} y ya están todos en la lista.`
+      : `No hay ${v.modelo} talle ${v.talle} disponible en ${nombre(origen())}.`, 'error');
+    agregar(v, 1, true);
+  });
   const pintarTotales = () => {
     const u = items.reduce((a, i) => a + (Number(i.cantidad) || 0), 0);
     totales.textContent = `${num(items.length)} ${items.length === 1 ? 'artículo' : 'artículos'} · ${num(u)} ${u === 1 ? 'unidad' : 'unidades'}`;

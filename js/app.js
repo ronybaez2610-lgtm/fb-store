@@ -1,7 +1,8 @@
 // Arranque, sesión, estructura (menú lateral / barra inferior) y navegación por #rutas.
 import { sesion, salir, db, alCambiarSesion, alFallarServidor, ApiError } from './api.js';
 import { reportar, enviar as enviarErrores } from './errores.js';
-import { h, vaciar, icono, logo, cargarLogo, iniciales, fecha, cargando, errorVista } from './ui.js';
+import { h, vaciar, icono, logo, cargarLogo, iniciales, fecha, cargando, errorVista, aviso } from './ui.js';
+import { iniciarLector, codigoDesdeBarras } from './codigos.js';
 import { TIENDA, VERSION } from './config.js';
 
 const raiz = document.getElementById('app');
@@ -10,6 +11,7 @@ let locales = [];      // locales activos (Carapeguá es el central)
 let localSel = null;   // local que se está mirando; null = todos los locales
 let marco = null;      // estructura con menú, se arma una vez por sesión
 let turno = 0;         // evita que una vista lenta pise a la siguiente
+let limpiar = [];      // lo que la pantalla anterior dejó escuchando (el lector de códigos)
 
 // ventas: true → solo si la base ya tiene la etapa de ventas (script 005)
 const MENU = [
@@ -32,6 +34,7 @@ const RUTAS = [
   { re: /^\/productos\/([0-9a-f-]{36})\/editar$/, nav: 'productos', permiso: 'mercaderia', modulo: () => import('./views/producto_form.js') },
   { re: /^\/productos\/([0-9a-f-]{36})$/, nav: 'productos', modulo: () => import('./views/producto_ficha.js') },
   { re: /^\/inventario$/, nav: 'inventario', modulo: () => import('./views/inventario.js') },
+  { re: /^\/etiquetas$/, nav: 'inventario', modulo: () => import('./views/etiquetas.js') },
   { re: /^\/compras$/, nav: 'compras', modulo: () => import('./views/compras.js') },
   { re: /^\/compras\/proveedores$/, nav: 'compras', modulo: () => import('./views/compras.js'), extra: 'proveedores' },
   { re: /^\/compras\/nueva$/, nav: 'compras', permiso: 'compras', modulo: () => import('./views/compra_form.js') },
@@ -227,6 +230,7 @@ function marcarMenu(id) {
 
 async function mostrar() {
   const mio = ++turno;
+  limpiar.splice(0).forEach(f => f());
   if (!sesion()) return mostrarIngreso();
   if (!perfil) {
     vaciar(raiz).appendChild(cargando('Abriendo FB STORE PY…'));
@@ -255,8 +259,14 @@ async function mostrar() {
   window.scrollTo(0, 0);
   try {
     const mod = await r.modulo();
+    // escaner(fn): la pantalla recibe lo que lee el lector ({ codigo, texto }) en lugar de abrir la venta
+    const escaner = fn => {
+      const oyente = e => { if (mio !== turno) return; e.preventDefault(); fn(e.detail); };
+      window.addEventListener('fb:escaneo', oyente);
+      limpiar.push(() => window.removeEventListener('fb:escaneo', oyente));
+    };
     const ctx = { params: ruta.match(r.re).slice(1), query: consulta(), extra: r.extra, perfil, puede, ir, sigue: () => mio === turno,
-                  locales, local: localSel, nombreLocal, ventas: hayVentas() };
+                  locales, local: localSel, nombreLocal, ventas: hayVentas(), escaner, alSalir: fn => limpiar.push(fn) };
     const nodo = await mod.default(ctx);
     if (mio !== turno) return;
     vaciar(vista).appendChild(nodo);
@@ -274,6 +284,33 @@ async function mostrarIngreso(mensaje) {
   vaciar(raiz).appendChild(ingreso({ mensaje, alIngresar: () => mostrar() }));
   document.title = `Ingresar · ${TIENDA.nombre}`;
 }
+
+// ---- lector de códigos de barras
+// Si la pantalla abierta no lo usa (Nueva venta, entradas, envíos y etiquetas lo agregan a su lista),
+// abre la venta con ese artículo; si la persona no vende o no hay stock, abre la ficha del producto.
+function alLeerCodigo(texto) {
+  if (document.querySelector('.ventana-fondo')) return aviso('Cerrá la ventana abierta y volvé a escanear.', 'error');
+  const codigo = codigoDesdeBarras(texto);
+  if (!codigo) return aviso(`El código ${texto} no es de una etiqueta de ${TIENDA.nombre}.`, 'error');
+  const ev = new CustomEvent('fb:escaneo', { detail: { codigo, texto }, cancelable: true });
+  window.dispatchEvent(ev);
+  if (!ev.defaultPrevented) abrirEscaneado(codigo);
+}
+
+async function abrirEscaneado(codigo) {
+  let v;
+  try { [v] = await db.select('v_inventario', { codigo: `eq.${codigo}` }); }
+  catch (e) { return aviso(e.message, 'error'); }
+  if (!v) return aviso(`No hay ningún producto con el código ${codigo}.`, 'error');
+  const vende = hayVentas() && puede('ventas');
+  const aca = localSel ?? perfil.local_id ?? (locales.find(l => l.es_central) || locales[0])?.id;
+  const hay = locales.length > 1 ? (v.por_local?.find(x => x.local_id === aca)?.disponible || 0) : v.disponible;
+  if (vende && v.activo && hay > 0) return ir(`/ventas/nueva?v=${v.id}`);
+  if (vende) aviso(v.activo ? `No hay ${v.modelo} talle ${v.talle} disponible${locales.length > 1 ? ` en ${nombreLocal(aca)}` : ''}.`
+    : `${v.modelo} talle ${v.talle} está inactivo.`, 'error');
+  ir(`/productos/${v.modelo_id}?color=${v.color_id}`);
+}
+iniciarLector(alLeerCodigo, () => !!perfil && !!marco && raiz.contains(marco.el));
 
 alCambiarSesion(s => { if (!s) { perfil = null; mostrar(); } });
 alFallarServidor((e, donde) => reportar(e, `Error del servidor en ${donde}`));

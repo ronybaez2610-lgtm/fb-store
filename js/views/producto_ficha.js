@@ -65,7 +65,8 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
         puede('mercaderia') ? h('a', { class: `btn ${vender ? '' : 'btn-primario'}`, href: `#/productos/${m.id}/editar`, style: { flex: '1 1 40%' } }, icono('editar'), 'Editar producto') : null,
         puede('compras') ? h('a', { class: 'btn', href: `#/compras/nueva?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('compras'), 'Registrar entrada') : null,
         pedirA ? h('a', { class: 'btn', href: `#/pedidos/nuevo?color=${color.id}&a=${pedirA.l.id}`, style: { flex: '1 1 40%' } }, icono('mas'), `Pedir a ${pedirA.l.nombre}`) : null,
-        varios && puede('enviar') ? h('a', { class: 'btn', href: `#/envios/nuevo?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('envio'), 'Enviar a otro local') : null));
+        varios && puede('enviar') ? h('a', { class: 'btn', href: `#/envios/nuevo?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('envio'), 'Enviar a otro local') : null,
+        vs.length ? h('a', { class: 'btn', href: `#/etiquetas?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('barras'), 'Imprimir etiquetas') : null));
   }
 
   function talles() {

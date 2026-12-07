@@ -1,8 +1,9 @@
 // Nueva entrada de mercadería: fecha, proveedor opcional (existente o nuevo) y artículos recibidos.
 import { db, fotos } from '../api.js';
-import { h, icono, num, gs, uuid, hoyISO, normal, aviso, vaciar, campo, inputGs, nEntrada } from '../ui.js';
+import { h, icono, num, gs, uuid, hoyISO, normal, aviso, vaciar, campo, inputGs, nEntrada, destacar } from '../ui.js';
+import { textoCodigo, esCodigo } from '../codigos.js';
 
-export default async function compraForm({ query, ir, locales, local, perfil }) {
+export default async function compraForm({ query, ir, locales, local, perfil, escaner }) {
   const varios = locales.length > 1;
   const [variantes, provs] = await Promise.all([
     db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }),
@@ -50,9 +51,9 @@ export default async function compraForm({ query, ir, locales, local, perfil }) 
   buscar.addEventListener('input', () => {
     clearTimeout(ocultar);
     const texto = normal(buscar.value).trim(), q = texto.split(/\s+/).filter(Boolean);
-    encontrados = q.length ? activas.filter(v => q.every(w => normal(`${v.codigo} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle}`).includes(w))) : [];
+    encontrados = q.length ? activas.filter(v => q.every(w => normal(`${textoCodigo(v.codigo)} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle}`).includes(w))) : [];
     // un código escrito o escaneado completo va primero (BOT-0001-01-40 antes que BOT-0001-01-40.5)
-    encontrados.sort((a, b) => (normal(b.codigo) === texto) - (normal(a.codigo) === texto));
+    encontrados.sort((a, b) => esCodigo(b.codigo, texto) - esCodigo(a.codigo, texto));
     encontrados = encontrados.slice(0, 12);
     foco = 0; pintarResultados();
   });
@@ -69,12 +70,20 @@ export default async function compraForm({ query, ir, locales, local, perfil }) 
   // ---- artículos de la entrada
   const cuerpo = h('tbody');
   const totales = h('div', { class: 'tenue num', style: { fontWeight: 700 } });
-  function agregar(v, cantidad = 1) {
+  function agregar(v, cantidad = 1, escaneado = false) {
     let it = items.find(x => x.v.id === v.id);
     if (it) it.cantidad += cantidad; else items.push(it = { v, cantidad, costo: null });
     buscar.value = ''; encontrados = []; pintarResultados(); pintarItems();
-    setTimeout(() => cuerpo.querySelector(`[data-id="${v.id}"] .input-cant`)?.select(), 0);
+    const fila = cuerpo.querySelector(`[data-id="${v.id}"]`);
+    if (escaneado) { document.activeElement?.blur(); destacar(fila); }   // el próximo escaneo no cae en un campo
+    else setTimeout(() => fila?.querySelector('.input-cant')?.select(), 0);
   }
+  // cada caja que se escanea suma una unidad
+  escaner(({ codigo }) => {
+    const v = activas.find(x => x.codigo === codigo);
+    if (!v) return aviso(`No hay ningún producto activo con el código ${codigo}.`, 'error');
+    agregar(v, 1, true);
+  });
   function pintarTotales() {
     const u = items.reduce((a, i) => a + (Number(i.cantidad) || 0), 0);
     const c = items.reduce((a, i) => a + (i.costo ? i.costo * (Number(i.cantidad) || 0) : 0), 0);

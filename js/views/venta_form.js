@@ -1,10 +1,11 @@
 // Nueva venta: de mostrador (el cliente se la lleva ahora) o reserva (queda apartada hasta que la retira).
 // Se cobra en el momento (seña o todo) y, si queda saldo, se arma el plan de pago.
 import { db, fotos } from '../api.js';
-import { h, icono, gs, num, uuid, normal, aviso, vaciar, campo, inputGs, segmento, nVenta, MEDIOS } from '../ui.js';
+import { h, icono, gs, num, uuid, normal, aviso, vaciar, campo, inputGs, segmento, nVenta, MEDIOS, destacar } from '../ui.js';
 import { selectorCliente, editorPlan } from '../ventas_comun.js';
+import { textoCodigo, esCodigo } from '../codigos.js';
 
-export default async function ventaForm({ query, ir, puede, locales, local, perfil, nombreLocal }) {
+export default async function ventaForm({ query, ir, puede, locales, local, perfil, nombreLocal, escaner }) {
   const [todas, clientes] = await Promise.all([
     db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }),
     db.todos('v_clientes', { order: 'nombre.asc' }),
@@ -44,8 +45,8 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
   function filtrar() {
     const texto = normal(buscar.value).trim(), q = texto.split(/\s+/).filter(Boolean);
     encontrados = q.length ? variantes.filter(v => hay(v) > 0 &&
-      q.every(w => normal(`${v.codigo} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle} ${v.categoria}`).includes(w))) : [];
-    encontrados.sort((a, b) => (normal(b.codigo) === texto) - (normal(a.codigo) === texto));
+      q.every(w => normal(`${textoCodigo(v.codigo)} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle} ${v.categoria}`).includes(w))) : [];
+    encontrados.sort((a, b) => esCodigo(b.codigo, texto) - esCodigo(a.codigo, texto));
     encontrados = encontrados.slice(0, 12);
     foco = 0; pintarResultados();
   }
@@ -63,13 +64,24 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
   const cuerpo = h('tbody');
   const total = () => items.reduce((a, i) => a + (i.cantidad || 0) * (i.precio ?? 0), 0);
   const totalLista = () => items.reduce((a, i) => a + (i.cantidad || 0) * i.v.precio, 0);
-  function agregar(v, cantidad = 1) {
+  function agregar(v, cantidad = 1, escaneado = false) {
     let it = items.find(x => x.v.id === v.id);
     if (it) it.cantidad = Math.min(hay(v), it.cantidad + cantidad);
     else items.push(it = { v, cantidad: Math.min(cantidad, hay(v)), precio: v.precio, motivo: '' });
     buscar.value = ''; encontrados = []; pintarResultados(); pintarItems();
-    setTimeout(() => cuerpo.querySelector(`[data-id="${v.id}"] .input-cant`)?.select(), 0);
+    const fila = cuerpo.querySelector(`[data-id="${v.id}"]`);
+    if (escaneado) { document.activeElement?.blur(); destacar(fila); }   // el próximo escaneo no cae en un campo
+    else setTimeout(() => fila?.querySelector('.input-cant')?.select(), 0);
   }
+  // lo que lee el lector se suma a la venta
+  escaner(({ codigo }) => {
+    const v = variantes.find(x => x.codigo === codigo);
+    if (!v) return aviso(`No hay ningún producto activo con el código ${codigo}.`, 'error');
+    const ya = items.find(x => x.v.id === v.id)?.cantidad || 0;
+    if (hay(v) <= ya) return aviso(ya ? `De ${v.modelo} talle ${v.talle} hay ${num(hay(v))} y ya están todos en la venta.`
+      : `No hay ${v.modelo} talle ${v.talle} disponible${varios ? ` en ${nombreLocal(lugar)}` : ''}.`, 'error');
+    agregar(v, 1, true);
+  });
   function pintarItems() {
     vaciar(cuerpo).append(...items.flatMap(it => {
       const max = hay(it.v);

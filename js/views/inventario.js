@@ -2,6 +2,7 @@
 // en camino y el total; el estado (para reponer, bajo, sin stock) mira el total.
 import { db, fotos } from '../api.js';
 import { h, icono, num, normal, chipEstado, vaciar, vacio } from '../ui.js';
+import { textoCodigo } from '../codigos.js';
 
 export default async function inventario({ query, puede, ir, locales, local, nombreLocal }) {
   const varios = locales.length > 1;
@@ -60,7 +61,7 @@ export default async function inventario({ query, puede, ir, locales, local, nom
       (!cat.value || String(v.categoria_id) === cat.value) &&
       (!e || e === 'inactivos' || (e === 'alerta' ? v.stock_minimo > 0 && v.disponible < v.stock_minimo
         : e === 'aca' ? enLocal(v, local).disponible > 0 : e === 'noaca' ? enLocal(v, local).disponible <= 0 : v.estado === e)) &&
-      q.every(w => normal(`${v.codigo} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle} ${v.talle_eur || ''} ${v.talle_br || ''}`).includes(w)));
+      q.every(w => normal(`${textoCodigo(v.codigo)} ${v.modelo} ${v.marca || ''} ${v.color} talle ${v.talle} ${v.talle_eur || ''} ${v.talle_br || ''}`).includes(w)));
     vaciar(cuerpo); hechos = 0; mas();
     const disp = v => (varios && local ? enLocal(v, local).disponible : v.disponible);
     const pares = lista.filter(v => v.unidad === 'par').reduce((a, v) => a + disp(v), 0);
@@ -77,7 +78,7 @@ export default async function inventario({ query, puede, ir, locales, local, nom
   const enviar = varios && puede('enviar') ? h('a', { class: 'btn', href: '#/envios/nuevo' }, icono('envio'), 'Enviar a otro local') : null;
   return h('div', { 'data-titulo': 'Inventario' },
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Existencias por talle'), h('div', { class: 'sub' }, resumen)),
-      h('div', { class: 'acciones' }, enviar, entrada)),
+      h('div', { class: 'acciones' }, filas.length ? h('a', { class: 'btn', href: '#/etiquetas' }, icono('barras'), 'Etiquetas') : null, enviar, entrada)),
     filas.length ? [
       h('div', { class: 'filtros' }, h('div', { class: 'input-ico' }, icono('buscar'), buscar), cat, est),
       h('div', { class: 'tarjeta' }, h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },

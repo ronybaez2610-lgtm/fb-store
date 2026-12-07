@@ -99,6 +99,8 @@ const ICONOS = {
   telefono: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   cambio: '<path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/>',
   cliente: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-7 8-7s7.2 3 8 7"/>',
+  imprimir: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  barras: '<path d="M3 5v14M6.5 5v14M9 5v14M12.5 5v14M15 5v14M18 5v14M21 5v14"/>',
 };
 export function icono(nombre, clase = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -121,6 +123,13 @@ export function logo(clase = '') {
 }
 
 // ---------------------------------------------------------------- Avisos y ventanas
+// Resalta un momento una fila recién agregada (por ejemplo, con el lector de códigos) y la deja a la vista.
+export function destacar(el) {
+  if (!el) return;
+  el.classList.remove('destacado'); void el.offsetWidth; el.classList.add('destacado');
+  el.scrollIntoView?.({ block: 'nearest' });
+}
+
 export function aviso(texto, tipo = 'ok') {
   let zona = document.getElementById('avisos');
   if (!zona) zona = document.body.appendChild(h('div', { id: 'avisos', 'aria-live': 'polite' }));

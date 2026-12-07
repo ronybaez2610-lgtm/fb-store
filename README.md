@@ -3,7 +3,7 @@
 App privada para manejar la mercadería y las ventas del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.4.0 · Mercadería y ventas, con dos locales**
+**Versión 1.5.0 · Mercadería y ventas, con dos locales**
 
 ## Qué hace esta versión
 
@@ -44,6 +44,17 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
     - Al otro local le aparece en Inicio. Lo manda con un toque (puede mandar menos si falta algo) o toca **No se puede enviar** y escribe el motivo.
     - Cuando llega, se toca **Llegó**, igual que en cualquier envío.
   - Cada persona arranca en su local habitual, aunque compartan la misma laptop.
+- **Etiquetas con código de barras** para pegar en cada caja o prenda:
+  - Se imprimen desde la ficha del producto (una por cada unidad que hay en el local), desde una entrada de mercadería (una por cada unidad recibida) o desde Inventario → **Etiquetas**.
+  - Llevan el modelo, el color, la marca, el talle bien grande, el precio (opcional) y el código.
+  - Formatos: hoja A4 de 21 etiquetas (63,5 × 38,1 mm) o de 24 (70 × 37 mm), y rollo de impresora térmica de 50 × 25 o 60 × 40 mm.
+  - En una hoja ya usada en parte se elige en qué etiqueta empezar. Si sale corrida, hay un ajuste fino en milímetros.
+  - Al imprimir: márgenes **Ninguno**, escala **100 %** y sin encabezados ni pies de página.
+- **Lector de códigos de barras** (USB, de los que escriben como un teclado y terminan con Enter):
+  - En cualquier pantalla, escanear una etiqueta abre **Nueva venta** con ese artículo. Si no hay stock en el local, o la persona no vende, abre la ficha del producto.
+  - En Nueva venta, Nueva entrada, Envíos, Pedidos y Etiquetas, cada escaneo suma una unidad a la lista.
+  - Lo escaneado nunca queda escrito en un campo ni registra la venta por error con el Enter del lector.
+  - Los buscadores también encuentran el código escrito sin guiones (`bot00010140`).
 - **Inventario por talle**: lo disponible en cada local, lo que está en camino, el total, el mínimo y las alertas de reposición.
 - **Ficha de producto** con el historial de movimientos de cada talle.
 - **Soporte** (solo el administrador):
@@ -146,6 +157,9 @@ La prueba de respaldo y restauración con una venta y sus cobros se hace en la e
 | Ventas dice "Falta un paso" | Falta ejecutar `005_ventas.sql`. |
 | Un script dice "ya está aplicado" (o "cannot drop columns from view") | Ese script ya estaba corrido y no cambió nada. Seguí con el siguiente que falte. |
 | "Sin conexión" | No hay internet en ese equipo. Cuando vuelva, tocá **Reintentar**. |
+| El lector no hace nada al escanear | Probalo en el Bloc de notas: tiene que escribir el código (ej. `BOT00010140`) y bajar de renglón. Si no baja de renglón, configurá el lector para que termine con Enter (viene en el manual, con un código para escanear). |
+| "El código … no es de una etiqueta" | Se escaneó el código del fabricante. Escaneá la etiqueta impresa desde la app. |
+| La etiqueta sale cortada, chica o corrida | En la ventana de impresión: márgenes **Ninguno**, escala **100 %** y el tamaño de papel de la etiqueta. En hojas A4 queda el **Ajuste fino**. |
 
 Si alguien olvida su contraseña, el administrador la cambia en **Usuarios → Contraseña**. Cada persona puede cambiar la suya desde su menú.
 
@@ -169,6 +183,8 @@ js/api.js               Conexión con Supabase (sesión, datos y fotos)
 js/ui.js                Piezas de pantalla, formatos (Gs., fechas) y avisos
 js/app.js               Menú, permisos y navegación
 js/ventas_comun.js      Piezas de ventas: cobros, plan de pago y clientes
+js/codigos.js           Códigos de los artículos y lector de códigos de barras
+js/code128.js           Dibuja el código de barras (Code 128) de las etiquetas
 js/errores.js           Registro de errores para Soporte
 js/fluidez.js           Prueba de fluidez
 js/views/               Una pantalla por archivo
