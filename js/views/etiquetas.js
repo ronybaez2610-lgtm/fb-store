@@ -233,8 +233,9 @@ export default async function etiquetas({ query, local, locales, nombreLocal, es
     if (e && muestra.clientWidth > 50) e.style.zoom = Math.min(2.4, (muestra.clientWidth - 2) / (fmt().ancho * PX_MM));
     if (p && hoja.clientWidth > 50) p.style.zoom = Math.min(1, (hoja.clientWidth - 2) / (210 * PX_MM));
   };
-  new ResizeObserver(zoom).observe(muestra);
-  new ResizeObserver(zoom).observe(hoja);
+  const alCambiarTamano = () => requestAnimationFrame(zoom);
+  new ResizeObserver(alCambiarTamano).observe(muestra);
+  new ResizeObserver(alCambiarTamano).observe(hoja);
 
   function pintar() {
     const f = fmt(), n = total(), l = lista();

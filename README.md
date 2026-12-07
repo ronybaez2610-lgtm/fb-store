@@ -3,7 +3,7 @@
 App privada para manejar la mercadería y las ventas del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.5.2 · Mercadería y ventas, con dos locales**
+**Versión 1.5.3 · Mercadería y ventas, con dos locales**
 
 ## Qué hace esta versión
 

@@ -38,6 +38,7 @@ export function iniciarLector(alLeer, activo = () => true) {
   let teclas = [], ultima = -1e9, campo = null, antes = '';
   const editable = el => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(el.type)));
   document.addEventListener('keydown', e => {
+    if (typeof e.key !== 'string') return;   // el autocompletado de Chrome manda "teclas" sin tecla
     const t = e.timeStamp;
     if (e.key === 'Enter') {
       const lectura = teclas.length >= LARGO_MIN && t - ultima <= HASTA_ENTER ? teclas.join('') : null;

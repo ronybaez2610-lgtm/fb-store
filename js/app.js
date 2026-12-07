@@ -314,7 +314,7 @@ iniciarLector(alLeerCodigo, () => !!perfil && !!marco && raiz.contains(marco.el)
 
 alCambiarSesion(s => { if (!s) { perfil = null; mostrar(); } });
 alFallarServidor((e, donde) => reportar(e, `Error del servidor en ${donde}`));
-window.addEventListener('error', e => reportar(e.error || e.message, e.filename ? `En ${e.filename.split('/').slice(-2).join('/')}:${e.lineno}` : ''));
+window.addEventListener('error', e => /ResizeObserver loop/.test(e.message) || reportar(e.error || e.message, e.filename ? `En ${e.filename.split('/').slice(-2).join('/')}:${e.lineno}` : ''));
 window.addEventListener('unhandledrejection', e => { if (!(e.reason instanceof ApiError)) reportar(e.reason, 'Promesa sin manejar'); });
 window.addEventListener('hashchange', () => mostrar());
 

@@ -7,4 +7,4 @@ export const SUPABASE_KEY = 'sb_publishable_8aI_9v0R5qTu3qLPjpAVuQ_kop_UMHz';
 export const USER_DOMAIN = 'fbstore.local';
 
 export const TIENDA = { nombre: 'FB STORE PY', ciudad: 'Carapeguá, Paraguay', zona: 'America/Asuncion' };
-export const VERSION = '1.5.2';
+export const VERSION = '1.5.3';
