@@ -11,13 +11,16 @@ let localSel = null;   // local que se está mirando; null = todos los locales
 let marco = null;      // estructura con menú, se arma una vez por sesión
 let turno = 0;         // evita que una vista lenta pise a la siguiente
 
+// ventas: true → solo si la base ya tiene la etapa de ventas (script 005)
 const MENU = [
   { id: 'inicio', ruta: '/', icono: 'inicio', texto: 'Inicio' },
+  { id: 'ventas', ruta: '/ventas', icono: 'ventas', texto: 'Ventas' },
+  { id: 'clientes', ruta: '/clientes', icono: 'cliente', texto: 'Clientes', ventas: true },
+  { id: 'caja', ruta: '/caja', icono: 'caja', texto: 'Caja del día', ventas: true },
   { id: 'productos', ruta: '/productos', icono: 'productos', texto: 'Productos' },
   { id: 'inventario', ruta: '/inventario', icono: 'inventario', texto: 'Inventario' },
   { id: 'compras', ruta: '/compras', icono: 'compras', texto: 'Compras' },
   { id: 'envios', ruta: '/envios', icono: 'envio', texto: 'Envíos', locales: true },
-  { id: 'ventas', ruta: '/ventas', icono: 'ventas', texto: 'Ventas', pronto: true },
   { id: 'usuarios', ruta: '/usuarios', icono: 'usuarios', texto: 'Usuarios', admin: true, sep: true },
   { id: 'soporte', ruta: '/soporte', icono: 'info', texto: 'Soporte', admin: true },
 ];
@@ -38,11 +41,18 @@ const RUTAS = [
   { re: /^\/envios\/([0-9a-f-]{36})$/, nav: 'envios', modulo: () => import('./views/envios.js'), extra: 'detalle' },
   { re: /^\/pedidos\/nuevo$/, nav: 'envios', permiso: 'pedir', modulo: () => import('./views/envio_form.js'), extra: 'pedido' },
   { re: /^\/pedidos\/([0-9a-f-]{36})$/, nav: 'envios', modulo: () => import('./views/pedidos.js') },
-  { re: /^\/ventas$/, nav: 'ventas', modulo: () => import('./views/pronto.js'), extra: 'ventas' },
+  { re: /^\/ventas$/, nav: 'ventas', modulo: () => hayVentas() ? import('./views/ventas.js') : import('./views/pronto.js'), extra: 'ventas' },
+  { re: /^\/ventas\/nueva$/, nav: 'ventas', permiso: 'ventas', modulo: () => import('./views/venta_form.js') },
+  { re: /^\/ventas\/([0-9a-f-]{36})$/, nav: 'ventas', modulo: () => import('./views/venta.js') },
+  { re: /^\/clientes$/, nav: 'clientes', modulo: () => import('./views/clientes.js') },
+  { re: /^\/clientes\/([0-9a-f-]{36})$/, nav: 'clientes', modulo: () => import('./views/clientes.js'), extra: 'ficha' },
+  { re: /^\/caja$/, nav: 'caja', modulo: () => import('./views/caja.js') },
   { re: /^\/usuarios$/, nav: 'usuarios', permiso: 'admin', modulo: () => import('./views/usuarios.js') },
   { re: /^\/soporte$/, nav: 'soporte', permiso: 'admin', modulo: () => import('./views/soporte.js') },
 ];
 
+// La base tiene la etapa de ventas si el perfil trae el permiso nuevo (script 005).
+export const hayVentas = () => !!perfil && 'perm_precios' in perfil;
 export function puede(p) {
   if (!perfil?.activo) return false;
   if (p === 'admin') return perfil.es_admin;
@@ -103,6 +113,7 @@ function armarMarco() {
   for (const m of MENU) {
     if (m.admin && !perfil.es_admin) continue;
     if (m.locales && locales.length < 2) continue;
+    if (m.ventas && !hayVentas()) continue;
     if (m.sep) nav.appendChild(h('div', { class: 'nav-sep' }));
     const a = h('a', { href: '#' + m.ruta }, icono(m.icono), h('span', null, m.texto), m.pronto ? h('span', { class: 'pronto' }, 'Pronto') : null);
     enlaces.set(m.id, [a]);
@@ -129,7 +140,8 @@ function armarMarco() {
   let hoja = null;
   const cerrarHoja = () => { hoja?.remove(); hoja = null; };
   const movil = h('nav', { class: 'nav-movil', 'aria-label': 'Secciones' });
-  for (const id of ['inicio', 'productos', 'inventario', 'compras']) {
+  const enBarra = ['inicio', 'ventas', 'productos', 'inventario'];
+  for (const id of enBarra) {
     const m = MENU.find(x => x.id === id);
     const a = h('a', { href: '#' + m.ruta, onclick: cerrarHoja }, icono(m.icono), m.texto);
     enlaces.get(id).push(a);
@@ -140,7 +152,7 @@ function armarMarco() {
       e.stopPropagation();
       if (hoja) return cerrarHoja();
       hoja = h('div', { class: 'hoja-mas' },
-        MENU.filter(m => !['inicio', 'productos', 'inventario', 'compras'].includes(m.id) && (!m.admin || perfil.es_admin) && (!m.locales || locales.length > 1))
+        MENU.filter(m => !enBarra.includes(m.id) && (!m.admin || perfil.es_admin) && (!m.locales || locales.length > 1) && (!m.ventas || hayVentas()))
           .map(m => h('a', { href: '#' + m.ruta, onclick: cerrarHoja }, icono(m.icono), m.texto, m.pronto ? h('span', { class: 'chip chip-chico', style: { marginLeft: 'auto' } }, 'Pronto') : null)),
         h('button', { type: 'button', onclick: () => { cerrarHoja(); cambiarClave(); } }, icono('escudo'), 'Cambiar mi contraseña'),
         h('button', { type: 'button', onclick: cerrarSesion }, icono('salir'), 'Cerrar sesión'));
@@ -244,7 +256,7 @@ async function mostrar() {
   try {
     const mod = await r.modulo();
     const ctx = { params: ruta.match(r.re).slice(1), query: consulta(), extra: r.extra, perfil, puede, ir, sigue: () => mio === turno,
-                  locales, local: localSel, nombreLocal };
+                  locales, local: localSel, nombreLocal, ventas: hayVentas() };
     const nodo = await mod.default(ctx);
     if (mio !== turno) return;
     vaciar(vista).appendChild(nodo);

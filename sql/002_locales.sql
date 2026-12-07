@@ -88,9 +88,10 @@ alter table public.movimientos add column if not exists local_id smallint refere
 alter table public.movimientos add column if not exists envio_id uuid references public.envios;
 update public.movimientos set local_id = 1 where local_id is null;
 alter table public.movimientos drop constraint if exists movimientos_tipo_check;
+-- (incluye los tipos de las etapas siguientes, para poder volver a correr este script después de ellas)
 alter table public.movimientos add constraint movimientos_tipo_check check (tipo in (
   'entrada', 'anulacion_entrada', 'ajuste', 'reserva', 'liberacion', 'entrega', 'venta_mostrador',
-  'anulacion_venta', 'envio', 'recepcion', 'anulacion_envio'));
+  'anulacion_venta', 'envio', 'recepcion', 'anulacion_envio', 'devolucion', 'cambio'));
 create index if not exists movimientos_local on public.movimientos (local_id, creado_en desc);
 
 -- Seguridad: igual que el resto (el personal lee; nadie escribe directo)
@@ -112,6 +113,12 @@ end $$;
 -- 4. Único camino para cambiar el stock: bloquea el artículo, revisa que alcance en ese local,
 --    actualiza el local y el total, y deja el movimiento. No se puede llamar desde la app.
 -- ---------------------------------------------------------------------
+-- Si ya se corrieron los scripts siguientes (004 o 005), su versión más nueva se deja como está.
+do $do$
+begin
+  if not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
+                 and proname = 'mover_stock' and pronargs > 9) then
+    execute $f$
 create or replace function public.mover_stock(
   p_variante uuid, p_local smallint, p_d_fisico int, p_d_reservado int, p_tipo text, p_uid uuid,
   p_compra uuid default null, p_envio uuid default null, p_nota text default null)
@@ -138,7 +145,10 @@ begin
           p_compra, p_envio, p_nota, p_uid);
   return e;
 end $$;
-revoke all on function public.mover_stock(uuid, smallint, int, int, text, uuid, uuid, uuid, text) from public, anon, authenticated;
+$f$;
+    revoke all on function public.mover_stock(uuid, smallint, int, int, text, uuid, uuid, uuid, text) from public, anon, authenticated;
+  end if;
+end $do$;
 
 -- Local con el que trabaja quien llama (el suyo, o el central)
 create or replace function public.local_de_trabajo(p jsonb) returns smallint
@@ -589,7 +599,6 @@ begin
     execute format('grant execute on function %s to authenticated', f);
   end loop;
 end $$;
-revoke all on function public.mover_stock(uuid, smallint, int, int, text, uuid, uuid, uuid, text) from public, anon, authenticated;
 
 -- Listo. Comprobación rápida: el total de cada artículo es la suma de sus locales.
 select case when exists (

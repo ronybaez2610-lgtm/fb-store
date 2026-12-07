@@ -10,13 +10,15 @@ const PERMISOS = [
   ['perm_ventas', 'Ventas', 'Reservas, ventas y entregas.'],
   ['perm_cobros', 'Cobros', 'Señas, cuotas y devoluciones.'],
   ['perm_anular', 'Anular', 'Anular operaciones, siempre con motivo.'],
+  ['perm_precios', 'Precios y ganancias', 'Cobrar un precio distinto al de lista y ver costos y ganancias.'],
 ];
 // Perfiles del documento de requisitos: el tío lleva la mercadería, la mamá los pedidos
 // a proveedores, y los dos cobran y pueden anular.
 const SUGERIDOS = [
-  ['Encargado de mercadería', { perm_mercaderia: true, perm_compras: false, perm_ventas: true, perm_cobros: true, perm_anular: true }],
-  ['Pedidos a proveedores', { perm_mercaderia: false, perm_compras: true, perm_ventas: true, perm_cobros: true, perm_anular: true }],
-  ['Solo consulta', { perm_mercaderia: false, perm_compras: false, perm_ventas: false, perm_cobros: false, perm_anular: false }],
+  ['Encargado de mercadería', { perm_mercaderia: true, perm_compras: false, perm_ventas: true, perm_cobros: true, perm_anular: true, perm_precios: true }],
+  ['Pedidos a proveedores', { perm_mercaderia: false, perm_compras: true, perm_ventas: true, perm_cobros: true, perm_anular: true, perm_precios: true }],
+  ['Vendedor o vendedora', { perm_mercaderia: false, perm_compras: false, perm_ventas: true, perm_cobros: true, perm_anular: false, perm_precios: false }],
+  ['Solo consulta', { perm_mercaderia: false, perm_compras: false, perm_ventas: false, perm_cobros: false, perm_anular: false, perm_precios: false }],
 ];
 
 function inputClave(attrs) {
@@ -86,7 +88,8 @@ function editar(p, yo, locales) {
   };
   const admin = casilla('es_admin', 'Administrador', 'Todo lo anterior y la gestión de usuarios.', { disabled: esYo });
   const activo = casilla('activo', 'Activo', 'Puede ingresar al sistema. Desactivar no borra su historial.', { disabled: esYo });
-  const lista = h('div', { class: 'lista-permisos' }, PERMISOS.map(([k, t, a]) => casilla(k, t, a)), admin);
+  // (Precios y ganancias aparece cuando la base ya tiene la etapa de ventas)
+  const lista = h('div', { class: 'lista-permisos' }, PERMISOS.filter(([k]) => k in p).map(([k, t, a]) => casilla(k, t, a)), admin);
   const refrescar = () => lista.classList.toggle('todo', casillas.es_admin.checked);
   casillas.es_admin.addEventListener('change', refrescar); refrescar();
 
@@ -97,7 +100,7 @@ function editar(p, yo, locales) {
       h('div', { class: 'campo-etq', style: { marginBottom: '10px' } }, 'Perfil sugerido'),
       h('div', { class: 'opciones' }, SUGERIDOS.map(([t, v]) => h('button', {
         type: 'button', class: 'btn btn-chico',
-        onclick: () => { for (const [k, on] of Object.entries(v)) casillas[k].checked = on; if (!esYo) casillas.es_admin.checked = false; refrescar(); },
+        onclick: () => { for (const [k, on] of Object.entries(v)) if (casillas[k]) casillas[k].checked = on; if (!esYo) casillas.es_admin.checked = false; refrescar(); },
       }, t))),
       h('div', { class: 'campo-etq', style: { marginBottom: '10px' } }, 'Permisos'), lista,
       h('div', { class: 'lista-permisos' }, activo),

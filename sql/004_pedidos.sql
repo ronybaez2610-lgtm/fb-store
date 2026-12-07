@@ -65,6 +65,12 @@ end $$;
 --    (Se reemplaza la versión del 002; los que la llaman no cambian.)
 -- ---------------------------------------------------------------------
 drop function if exists public.mover_stock(uuid, smallint, int, int, text, uuid, uuid, uuid, text);
+-- Si ya se corrió el 005, su versión más nueva se deja como está.
+do $do$
+begin
+  if not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace
+                 and proname = 'mover_stock' and pronargs > 10) then
+    execute $f$
 create or replace function public.mover_stock(
   p_variante uuid, p_local smallint, p_d_fisico int, p_d_reservado int, p_tipo text, p_uid uuid,
   p_compra uuid default null, p_envio uuid default null, p_nota text default null, p_pedido uuid default null)
@@ -91,7 +97,10 @@ begin
           p_compra, p_envio, p_nota, p_uid, p_pedido);
   return e;
 end $$;
-revoke all on function public.mover_stock(uuid, smallint, int, int, text, uuid, uuid, uuid, text, uuid) from public, anon, authenticated;
+$f$;
+    revoke all on function public.mover_stock(uuid, smallint, int, int, text, uuid, uuid, uuid, text, uuid) from public, anon, authenticated;
+  end if;
+end $do$;
 
 -- ---------------------------------------------------------------------
 -- 3. Vistas

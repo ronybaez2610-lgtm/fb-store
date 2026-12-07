@@ -43,6 +43,18 @@ export function hoyISO() {
 }
 export const nEnvio = n => `ENV-${String(n).padStart(4, '0')}`;
 export const nPedido = n => `PED-${String(n).padStart(4, '0')}`;
+export const nVenta = n => `V-${String(n).padStart(4, '0')}`;
+export const MEDIOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', qr: 'QR', tarjeta_debito: 'Tarjeta de débito', tarjeta_credito: 'Tarjeta de crédito' };
+export const FRECUENCIAS = { semanal: 'Semanal', quincenal: 'Quincenal', mensual: 'Mensual' };
+// Enlace de WhatsApp para un número de Paraguay (0981 123 456 → 595981123456)
+export function whatsapp(tel) {
+  let d = String(tel ?? '').replace(/\D/g, '');
+  if (!d) return null;
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = '595' + d.slice(1);
+  else if (!d.startsWith('595') && d.length === 9) d = '595' + d;
+  return `https://wa.me/${d}`;
+}
 export const nEntrada = n => `E-${String(n).padStart(4, '0')}`;
 export const soloDigitos = s => String(s ?? '').replace(/\D/g, '');
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
@@ -82,6 +94,11 @@ const ICONOS = {
   etiqueta: '<path d="M3 12V3h9l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
   envio: '<path d="M3 8h14l-4-4M21 16H7l4 4"/>',
+  dinero: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/>',
+  caja: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  telefono: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  cambio: '<path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/>',
+  cliente: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-7 8-7s7.2 3 8 7"/>',
 };
 export function icono(nombre, clase = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -156,6 +173,24 @@ export function inputGs(valor, attrs = {}) {
     const np = Math.max(0, el.value.length - pos); el.setSelectionRange(np, np);
   });
   el.valorGs = () => (soloDigitos(el.value) === '' ? null : Number(soloDigitos(el.value)));
+  return el;
+}
+
+// Botones para elegir una opción (como un interruptor de varias posiciones)
+export function segmento(opciones, valor, alCambiar) {
+  const el = h('div', { class: 'segmento', role: 'radiogroup' });
+  let actual = valor;
+  const pintar = () => el.querySelectorAll('button').forEach(b => {
+    const on = b.dataset.valor === String(actual);
+    b.classList.toggle('activo', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  for (const [v, texto, ico] of opciones) {
+    el.appendChild(h('button', { type: 'button', role: 'radio', 'data-valor': String(v),
+      onclick: () => { if (actual === v) return; actual = v; pintar(); alCambiar?.(v); } }, ico ? icono(ico) : null, texto));
+  }
+  pintar();
+  el.valor = () => actual;
+  el.elegir = v => { actual = v; pintar(); };
   return el;
 }
 

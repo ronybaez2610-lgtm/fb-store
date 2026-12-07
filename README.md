@@ -1,14 +1,26 @@
 # FB STORE PY · Sistema de gestión
 
-App privada para manejar la mercadería del local desde la laptop y los celulares Android.
+App privada para manejar la mercadería y las ventas del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.3.1 · Etapa de mercadería, con dos locales**
+**Versión 1.4.0 · Mercadería y ventas, con dos locales**
 
 ## Qué hace esta versión
 
 - **Ingreso** con usuario y contraseña, cierre de sesión y cambio de contraseña.
-- **Usuarios y permisos** por persona: Mercadería, Compras, Ventas, Cobros, Anular y Administrador.
+- **Usuarios y permisos** por persona: Mercadería, Compras, Ventas, Cobros, Anular, Precios y ganancias, y Administrador.
+- **Ventas**, cada una del local donde se hace:
+  - **De mostrador**: el cliente se la lleva en el acto. El cobro viene con el total y se puede dividir en varios medios.
+  - **Reservas**: quedan apartadas con el nombre del cliente hasta que las retira o se le llevan a domicilio.
+  - **Cobros** en guaraníes (seña, cuotas o todo) con fecha, monto, medio y quién cobró: efectivo, transferencia, QR y tarjeta de débito o crédito.
+  - Se puede **entregar debiendo**: el saldo queda en la ficha del cliente con su **plan de pago semanal, quincenal o mensual**. Las cuotas atrasadas aparecen en Inicio.
+  - Las reservas con **30 días sin seña** aparecen en Inicio para decidir si se mantienen o se libera la mercadería.
+  - **Cancelar una reserva** (o anular una venta) devuelve la mercadería al stock. Lo cobrado se conserva y queda **para devolver** hasta que se registra la devolución del dinero.
+  - **Cambios de talle y devoluciones** de ventas entregadas. Si es del mismo modelo, vale lo mismo que pagó.
+  - **Precio distinto al de lista**: solo con el permiso Precios y ganancias. Queda anotado el precio de lista, el cobrado, el motivo y quién lo puso.
+  - **Ganancia** de cada venta, con el costo promedio de las entradas. Solo la ve quien tiene Precios y ganancias.
+- **Clientes**: ficha con lo que compró, lo que pagó, lo que debe y su WhatsApp.
+- **Caja del día**: lo cobrado y lo devuelto por medio de pago y por persona, con cada movimiento.
 - **Catálogo** con colores, fotos y talles, en cinco categorías:
   - **Botines** y **Championes**.
   - **Ropa**: remeras, camisetas y shorts.
@@ -37,7 +49,7 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 - **Soporte** (solo el administrador):
   - Registro de errores de todos los equipos, con un botón "Copiar informe".
   - Prueba de fluidez del catálogo y del inventario, como pide el documento de requisitos.
-- **Sin internet** la app abre igual y avisa que no hay conexión. Guardar ventas sin conexión llega en una etapa siguiente.
+- **Sin internet** la app abre igual y avisa que no hay conexión. Guardar ventas sin conexión llega en la próxima etapa.
 
 ## Puesta en marcha (una sola vez)
 
@@ -49,12 +61,15 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 4. Abrí una consulta nueva con `sql/002_locales.sql` y tocá **Run**. Tiene que decir **Locales listos**.
 5. Abrí otra consulta con `sql/003_categorias.sql` y tocá **Run**. Tiene que decir **Categorías listas: Botines, Championes, Ropa, Accesorios, Termos y guampas**.
 6. Abrí otra consulta con `sql/004_pedidos.sql` y tocá **Run**. Tiene que decir **Pedidos listos**.
+7. Abrí otra consulta con `sql/005_ventas.sql` y tocá **Run**. Tiene que decir **Ventas listas**.
 
 Los scripts se ejecutan siempre en ese orden. Si alguna vez volvés a correr uno, corré después todos los que le siguen.
 
-Si ya estaban usando la versión 1.0.0, corré el 002, el 003 y el 004: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
+Si ya estaban usando la versión 1.0.0, corré del 002 al 005: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
 
-Si ya estaban usando la 1.1.0, corré el 003 y el 004. Si ya estaban con la 1.2.0, corré solo el 004. Ningún código que ya exista cambia.
+Si ya estaban usando la 1.1.0, corré del 003 al 005. Con la 1.2.0, el 004 y el 005. Con la 1.3, solo el 005. Ningún código que ya exista cambia.
+
+El 005 le da el permiso **Precios y ganancias** a quienes ya podían anular (la mamá y el tío). Revisalo en **Usuarios**.
 
 Si Supabase avisa que la consulta tiene operaciones "destructivas", confirmá con **Run this query**. Esas líneas solo reemplazan versiones anteriores de las vistas y reglas, y no borran datos. El script se puede volver a ejecutar sin perder nada.
 
@@ -80,9 +95,10 @@ Después, en la app, entrá con tu usuario y andá a **Usuarios**:
 
 - Corregí los nombres (por ejemplo "Tío" y "Mamá").
 - Elegí el **local habitual** de cada uno (por ejemplo, el tío en Paraguarí).
-- Asigná los permisos. Hay dos perfiles sugeridos según el documento:
-  - **Encargado de mercadería** (el tío): productos, ventas, cobros y anulaciones.
-  - **Pedidos a proveedores** (la mamá): entradas de mercadería, ventas, cobros y anulaciones.
+- Asigná los permisos. Hay perfiles sugeridos según el documento:
+  - **Encargado de mercadería** (el tío): productos, ventas, cobros, anulaciones, y precios y ganancias.
+  - **Pedidos a proveedores** (la mamá): entradas de mercadería, ventas, cobros, anulaciones, y precios y ganancias.
+  - **Vendedor o vendedora**: ventas y cobros, al precio de lista.
 - Cada permiso se puede tildar o destildar por separado.
 
 ### 4. Subir la app a GitHub
@@ -114,7 +130,7 @@ El documento pide comprobar algunas cosas en los equipos del local:
    - Objetivo: perder **5 % de cuadros o menos**, sin pausas visibles.
    - El resultado queda guardado con el equipo y la frecuencia de su pantalla.
 
-La prueba de respaldo y restauración con una venta y sus cobros se hace cuando estén las ventas.
+La prueba de respaldo y restauración con una venta y sus cobros se hace en la etapa de trabajo sin internet, junto con las copias de seguridad.
 
 ## Si algo no funciona
 
@@ -122,10 +138,12 @@ La prueba de respaldo y restauración con una venta y sus cobros se hace cuando 
 |---|---|
 | "Usuario o contraseña incorrectos." | Revisá que el usuario esté creado en Supabase con `@fbstore.local` y con **Auto Confirm User**. |
 | "Tu usuario está desactivado o no tiene perfil." | Activalo en **Usuarios**. Si lo creaste antes de correr el script, volvé a ejecutar `001_mercaderia.sql`. |
-| "No se pudo cargar" con un texto técnico | Volvé a ejecutar `001_mercaderia.sql`, `002_locales.sql`, `003_categorias.sql` y `004_pedidos.sql`, en ese orden. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
+| "No se pudo cargar" con un texto técnico | Volvé a ejecutar los scripts de `sql`, del 001 al 005, en ese orden. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
+| "Falta actualizar la base de datos" | Falta correr algún script de la carpeta `sql`. Corré los que falten, en orden. |
 | No aparece el selector de local arriba | Falta ejecutar `002_locales.sql`. |
 | No aparece la categoría Termos y guampas | Falta ejecutar `003_categorias.sql`. |
 | No aparece "Pedir a otro local" ni la pestaña Pedidos | Falta ejecutar `004_pedidos.sql`. |
+| Ventas dice "Falta un paso" | Falta ejecutar `005_ventas.sql`. |
 | "Sin conexión" | No hay internet en ese equipo. Cuando vuelva, tocá **Reintentar**. |
 
 Si alguien olvida su contraseña, el administrador la cambia en **Usuarios → Contraseña**. Cada persona puede cambiar la suya desde su menú.
@@ -149,6 +167,7 @@ js/config.js            Dirección del proyecto de Supabase
 js/api.js               Conexión con Supabase (sesión, datos y fotos)
 js/ui.js                Piezas de pantalla, formatos (Gs., fechas) y avisos
 js/app.js               Menú, permisos y navegación
+js/ventas_comun.js      Piezas de ventas: cobros, plan de pago y clientes
 js/errores.js           Registro de errores para Soporte
 js/fluidez.js           Prueba de fluidez
 js/views/               Una pantalla por archivo
@@ -157,20 +176,15 @@ sql/001_mercaderia.sql  Base de datos: usuarios, catálogo, stock y compras
 sql/002_locales.sql     Base de datos: dos locales, stock por local y envíos
 sql/003_categorias.sql  Base de datos: categorías Ropa, Accesorios y Termos y guampas; talle Único
 sql/004_pedidos.sql     Base de datos: pedidos entre locales (apartar, mandar o cancelar)
+sql/005_ventas.sql      Base de datos: ventas, reservas, cobros, clientes, cambios y caja
 ```
 
 ## Próximas etapas
 
-1. **Ventas, reservas y cobros:**
-   - Reservas con aviso a los 30 días sin seña.
-   - Ventas de mostrador y entregas.
-   - Señas y cuotas en guaraníes, con saldo pendiente.
-   - Cancelaciones con devolución del dinero.
-2. **Trabajo sin internet:**
-   - Guardar en el equipo durante un corte, con caja designada.
+1. **Trabajo sin internet:**
+   - Guardar ventas y cobros en el equipo durante un corte, con caja designada.
    - Sincronizar sin duplicar al volver la conexión.
-   - Copia de seguridad y prueba de restauración.
+   - Copia de seguridad y prueba de restauración con una venta y sus cobros.
+2. **Mejoras** que vayan pidiendo con el uso.
 
-Las ventas, reservas y cobros también van a ser por local: cada venta descuenta del local donde se hace.
-
-Todo lo que se cargue ahora (productos, fotos, proveedores, entradas y envíos) se sigue usando tal cual en las próximas etapas.
+Todo lo que se cargue ahora (productos, fotos, proveedores, entradas, envíos, ventas y cobros) se sigue usando tal cual en las próximas etapas.
