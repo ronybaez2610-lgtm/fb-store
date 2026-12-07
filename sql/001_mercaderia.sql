@@ -748,7 +748,8 @@ create or replace function public.admin_vaciar_errores(p jsonb default '{}') ret
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_uid uuid := public.exigir('admin'); n int;
 begin
-  delete from public.errores; get diagnostics n = row_count;
+  -- Supabase no deja borrar sin WHERE ("DELETE requires a WHERE clause"), aunque sea a propósito
+  delete from public.errores where true; get diagnostics n = row_count;
   return jsonb_build_object('borrados', n);
 end $$;
 
