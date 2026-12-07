@@ -11,16 +11,7 @@ const SECCIONES = {
       'Aviso cuando una reserva pasa 30 días sin seña.',
       'Al entregar, baja el stock físico y el reservado por igual.',
       'Anular antes de la entrega devuelve la mercadería al stock, con motivo, responsable y fecha.',
-    ],
-  },
-  facturacion: {
-    titulo: 'Cobros y facturas', etapa: 'Próxima etapa', icono: 'facturacion',
-    texto: 'Acá se van a cargar los pagos de cada cliente y la foto de la factura del talonario.',
-    puntos: [
-      'Pagos en guaraníes con fecha, monto, medio (efectivo, transferencia, QR o tarjeta por POS) y quién cobró.',
-      'Ficha del cliente con historial, total pagado y saldo pendiente.',
-      'Devolución pendiente hasta que se entregue el dinero, con monto, fecha y medio.',
-      'Número de la factura del talonario y su foto o escaneo, para ver, descargar o imprimir.',
+      'Señas y cuotas con fecha, monto, medio y quién cobró; ficha del cliente con su saldo.',
     ],
   },
 };

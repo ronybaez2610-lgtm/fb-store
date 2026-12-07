@@ -3,7 +3,7 @@
 App privada para manejar la mercadería del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.3.0 · Etapa de mercadería, con dos locales**
+**Versión 1.3.1 · Etapa de mercadería, con dos locales**
 
 ## Qué hace esta versión
 
@@ -114,7 +114,7 @@ El documento pide comprobar algunas cosas en los equipos del local:
    - Objetivo: perder **5 % de cuadros o menos**, sin pausas visibles.
    - El resultado queda guardado con el equipo y la frecuencia de su pantalla.
 
-La prueba de respaldo y restauración con una venta, sus cobros y la foto de la factura se hace cuando estén las ventas.
+La prueba de respaldo y restauración con una venta y sus cobros se hace cuando estén las ventas.
 
 ## Si algo no funciona
 
@@ -166,7 +166,6 @@ sql/004_pedidos.sql     Base de datos: pedidos entre locales (apartar, mandar o 
    - Ventas de mostrador y entregas.
    - Señas y cuotas en guaraníes, con saldo pendiente.
    - Cancelaciones con devolución del dinero.
-   - Número y foto de la factura del talonario.
 2. **Trabajo sin internet:**
    - Guardar en el equipo durante un corte, con caja designada.
    - Sincronizar sin duplicar al volver la conexión.

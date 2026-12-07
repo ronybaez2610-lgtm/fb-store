@@ -18,7 +18,6 @@ const MENU = [
   { id: 'compras', ruta: '/compras', icono: 'compras', texto: 'Compras' },
   { id: 'envios', ruta: '/envios', icono: 'envio', texto: 'Envíos', locales: true },
   { id: 'ventas', ruta: '/ventas', icono: 'ventas', texto: 'Ventas', pronto: true },
-  { id: 'facturacion', ruta: '/facturacion', icono: 'facturacion', texto: 'Facturación', pronto: true },
   { id: 'usuarios', ruta: '/usuarios', icono: 'usuarios', texto: 'Usuarios', admin: true, sep: true },
   { id: 'soporte', ruta: '/soporte', icono: 'info', texto: 'Soporte', admin: true },
 ];
@@ -40,7 +39,6 @@ const RUTAS = [
   { re: /^\/pedidos\/nuevo$/, nav: 'envios', permiso: 'pedir', modulo: () => import('./views/envio_form.js'), extra: 'pedido' },
   { re: /^\/pedidos\/([0-9a-f-]{36})$/, nav: 'envios', modulo: () => import('./views/pedidos.js') },
   { re: /^\/ventas$/, nav: 'ventas', modulo: () => import('./views/pronto.js'), extra: 'ventas' },
-  { re: /^\/facturacion$/, nav: 'facturacion', modulo: () => import('./views/pronto.js'), extra: 'facturacion' },
   { re: /^\/usuarios$/, nav: 'usuarios', permiso: 'admin', modulo: () => import('./views/usuarios.js') },
   { re: /^\/soporte$/, nav: 'soporte', permiso: 'admin', modulo: () => import('./views/soporte.js') },
 ];
