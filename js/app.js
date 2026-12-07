@@ -2,7 +2,7 @@
 import { sesion, salir, db, alCambiarSesion, alFallarServidor, ApiError } from './api.js';
 import { reportar, enviar as enviarErrores } from './errores.js';
 import { h, vaciar, icono, logo, cargarLogo, iniciales, fecha, cargando, errorVista, aviso } from './ui.js';
-import { iniciarLector, codigoDesdeBarras } from './codigos.js';
+import { iniciarLector, claveDesdeBarras, esDeClave, esDeFabrica } from './codigos.js';
 import { TIENDA, VERSION } from './config.js';
 
 const raiz = document.getElementById('app');
@@ -259,7 +259,7 @@ async function mostrar() {
   window.scrollTo(0, 0);
   try {
     const mod = await r.modulo();
-    // escaner(fn): la pantalla recibe lo que lee el lector ({ codigo, texto }) en lugar de abrir la venta
+    // escaner(fn): la pantalla recibe lo que lee el lector ({ clave, texto }) en lugar de abrir la venta
     const escaner = fn => {
       const oyente = e => { if (mio !== turno) return; e.preventDefault(); fn(e.detail); };
       window.addEventListener('fb:escaneo', oyente);
@@ -290,18 +290,18 @@ async function mostrarIngreso(mensaje) {
 // abre la venta con ese artículo; si la persona no vende o no hay stock, abre la ficha del producto.
 function alLeerCodigo(texto) {
   if (document.querySelector('.ventana-fondo')) return aviso('Cerrá la ventana abierta y volvé a escanear.', 'error');
-  const codigo = codigoDesdeBarras(texto);
-  if (!codigo) return aviso(`El código ${texto} no es de una etiqueta de ${TIENDA.nombre}.`, 'error');
-  const ev = new CustomEvent('fb:escaneo', { detail: { codigo, texto }, cancelable: true });
+  const clave = claveDesdeBarras(texto);
+  if (!clave || esDeFabrica(texto)) return aviso(`El código ${texto} no es de una etiqueta de ${TIENDA.nombre}: escaneá la que se imprime desde la app.`, 'error');
+  const ev = new CustomEvent('fb:escaneo', { detail: { clave, texto }, cancelable: true });
   window.dispatchEvent(ev);
-  if (!ev.defaultPrevented) abrirEscaneado(codigo);
+  if (!ev.defaultPrevented) abrirEscaneado(clave);
 }
 
-async function abrirEscaneado(codigo) {
+async function abrirEscaneado(clave) {
   let v;
-  try { [v] = await db.select('v_inventario', { codigo: `eq.${codigo}` }); }
+  try { v = (await db.select('v_inventario', { modelo_numero: `eq.${Number(clave.slice(0, 4))}` })).find(x => esDeClave(x.codigo, clave)); }
   catch (e) { return aviso(e.message, 'error'); }
-  if (!v) return aviso(`No hay ningún producto con el código ${codigo}.`, 'error');
+  if (!v) return aviso(`No hay ningún producto con el código ${clave}.`, 'error');
   const vende = hayVentas() && puede('ventas');
   const aca = localSel ?? perfil.local_id ?? (locales.find(l => l.es_central) || locales[0])?.id;
   const hay = locales.length > 1 ? (v.por_local?.find(x => x.local_id === aca)?.disponible || 0) : v.disponible;

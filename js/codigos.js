@@ -1,22 +1,32 @@
 // Códigos de los artículos y lector de códigos de barras USB.
-// En la etiqueta el código va sin guiones (BOT-0001-01-40 → BOT00010140): el código de barras sale más corto
-// y no depende del idioma del teclado (con el teclado en español, un lector configurado en inglés
-// escribe otra cosa en lugar del guion; letras, números y punto salen iguales en los dos).
+// Los códigos son CATEGORÍA (3 letras) - MODELO (4 dígitos) - COLOR (2 dígitos) - TALLE, ej. BOT-0001-01-40.
+// En el código de barras va solo MODELO + COLOR + TALLE, sin guiones: 00010140. El número de modelo no se
+// repite entre categorías, así que alcanza para encontrar el artículo, y casi todo son dígitos (que van de a
+// dos por barra): sale muy corto y entra con barras gruesas hasta en una etiqueta de 4 × 2 cm. Tampoco
+// depende del idioma del teclado: un lector configurado en inglés con la laptop en español escribe otra cosa
+// en lugar del guion, pero los números, las letras y el punto salen iguales.
 
 // Solo letras, números y punto, en mayúsculas.
 export const compacto = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9.]/g, '');
 
-// El código del sistema a partir de lo que leyó el lector o escribió alguien, con o sin guiones.
-// Todos los códigos son PREFIJO (3 letras) - MODELO (4 dígitos) - COLOR (2 dígitos) - TALLE, así que se rearma.
-export function codigoDesdeBarras(s) {
-  const m = compacto(s).match(/^([A-Z]{3})(\d{4})(\d{2})([A-Z0-9.]+)$/);
-  return m ? `${m[1]}-${m[2]}-${m[3]}-${m[4]}` : null;
-}
+// Lo que se imprime en el código de barras: BOT-0001-01-40 → 00010140.
+export const barrasDe = codigo => compacto(codigo).replace(/^[A-Z]{3}/, '');
 
-// Para los buscadores: el código con y sin guiones, así encuentra "bot00010140" y "BOT-0001-01-40".
-export const textoCodigo = codigo => `${codigo} ${compacto(codigo)}`;
-// ¿Lo que se escribió es justo este código (con o sin guiones)?
-export const esCodigo = (codigo, texto) => !!compacto(texto) && compacto(codigo) === compacto(texto);
+// Lo que leyó el lector (o escribió alguien) → la parte que identifica al artículo: "0001-01-40".
+// Acepta también el código entero, con la categoría y con o sin guiones (BOT00010140, BOT-0001-01-40).
+export function claveDesdeBarras(s) {
+  const m = compacto(s).match(/^(?:[A-Z]{3})?(\d{4})(\d{2})([A-Z0-9.]+)$/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+// ¿Este código es el de la clave leída?
+export const esDeClave = (codigo, clave) => !!clave && String(codigo).slice(4) === clave;
+// El código de un fabricante (EAN o UPC de la caja): solo números, de 12 a 14
+export const esDeFabrica = s => /^\d{12,14}$/.test(compacto(s));
+
+// Para los buscadores: el código con y sin guiones, y el del código de barras.
+export const textoCodigo = codigo => `${codigo} ${compacto(codigo)} ${barrasDe(codigo)}`;
+// ¿Lo que se escribió es justo este código (con o sin guiones, con o sin la categoría)?
+export const esCodigo = (codigo, texto) => esDeClave(codigo, claveDesdeBarras(texto));
 
 // ---------------------------------------------------------------- Lector
 // El lector escribe como un teclado muy rápido y termina con Enter. Se lo reconoce por la velocidad:

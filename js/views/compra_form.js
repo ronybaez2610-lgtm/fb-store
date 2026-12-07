@@ -1,7 +1,7 @@
 // Nueva entrada de mercadería: fecha, proveedor opcional (existente o nuevo) y artículos recibidos.
 import { db, fotos } from '../api.js';
 import { h, icono, num, gs, uuid, hoyISO, normal, aviso, vaciar, campo, inputGs, nEntrada, destacar } from '../ui.js';
-import { textoCodigo, esCodigo } from '../codigos.js';
+import { textoCodigo, esCodigo, esDeClave } from '../codigos.js';
 
 export default async function compraForm({ query, ir, locales, local, perfil, escaner }) {
   const varios = locales.length > 1;
@@ -79,9 +79,9 @@ export default async function compraForm({ query, ir, locales, local, perfil, es
     else setTimeout(() => fila?.querySelector('.input-cant')?.select(), 0);
   }
   // cada caja que se escanea suma una unidad
-  escaner(({ codigo }) => {
-    const v = activas.find(x => x.codigo === codigo);
-    if (!v) return aviso(`No hay ningún producto activo con el código ${codigo}.`, 'error');
+  escaner(({ clave }) => {
+    const v = activas.find(x => esDeClave(x.codigo, clave));
+    if (!v) return aviso(`No hay ningún producto activo con el código ${clave}.`, 'error');
     agregar(v, 1, true);
   });
   function pintarTotales() {

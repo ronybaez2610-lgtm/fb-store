@@ -3,7 +3,7 @@
 import { db, fotos } from '../api.js';
 import { h, icono, gs, num, uuid, normal, aviso, vaciar, campo, inputGs, segmento, nVenta, MEDIOS, destacar } from '../ui.js';
 import { selectorCliente, editorPlan } from '../ventas_comun.js';
-import { textoCodigo, esCodigo } from '../codigos.js';
+import { textoCodigo, esCodigo, esDeClave } from '../codigos.js';
 
 export default async function ventaForm({ query, ir, puede, locales, local, perfil, nombreLocal, escaner }) {
   const [todas, clientes] = await Promise.all([
@@ -74,9 +74,9 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
     else setTimeout(() => fila?.querySelector('.input-cant')?.select(), 0);
   }
   // lo que lee el lector se suma a la venta
-  escaner(({ codigo }) => {
-    const v = variantes.find(x => x.codigo === codigo);
-    if (!v) return aviso(`No hay ningún producto activo con el código ${codigo}.`, 'error');
+  escaner(({ clave }) => {
+    const v = variantes.find(x => esDeClave(x.codigo, clave));
+    if (!v) return aviso(`No hay ningún producto activo con el código ${clave}.`, 'error');
     const ya = items.find(x => x.v.id === v.id)?.cantidad || 0;
     if (hay(v) <= ya) return aviso(ya ? `De ${v.modelo} talle ${v.talle} hay ${num(hay(v))} y ya están todos en la venta.`
       : `No hay ${v.modelo} talle ${v.talle} disponible${varios ? ` en ${nombreLocal(lugar)}` : ''}.`, 'error');

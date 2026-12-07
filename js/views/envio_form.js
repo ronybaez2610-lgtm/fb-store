@@ -3,7 +3,7 @@
 // Solo se puede mandar o pedir lo que está disponible en el local de origen.
 import { db, fotos } from '../api.js';
 import { h, icono, num, uuid, normal, aviso, vaciar, campo, nEnvio, nPedido, destacar } from '../ui.js';
-import { textoCodigo, esCodigo } from '../codigos.js';
+import { textoCodigo, esCodigo, esDeClave } from '../codigos.js';
 
 export default async function envioForm({ query, ir, locales, local, perfil, extra, escaner }) {
   const pedido = extra === 'pedido';
@@ -68,9 +68,9 @@ export default async function envioForm({ query, ir, locales, local, perfil, ext
     else setTimeout(() => fila?.querySelector('.input-cant')?.select(), 0);
   }
   // cada caja que se escanea suma una unidad (hasta lo que hay en el local de origen)
-  escaner(({ codigo }) => {
-    const v = variantes.find(x => x.codigo === codigo);
-    if (!v) return aviso(`No hay ningún producto activo con el código ${codigo}.`, 'error');
+  escaner(({ clave }) => {
+    const v = variantes.find(x => esDeClave(x.codigo, clave));
+    if (!v) return aviso(`No hay ningún producto activo con el código ${clave}.`, 'error');
     const ya = items.find(x => x.v.id === v.id)?.cantidad || 0;
     if (hay(v, origen()) <= ya) return aviso(ya ? `De ${v.modelo} talle ${v.talle} hay ${num(hay(v, origen()))} en ${nombre(origen())} y ya están todos en la lista.`
       : `No hay ${v.modelo} talle ${v.talle} disponible en ${nombre(origen())}.`, 'error');
