@@ -13,6 +13,15 @@
 -- el 003 y este 004).
 -- =====================================================================
 
+-- Si ya se corrió el 005, este ya está aplicado: se avisa y no se cambia nada.
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'v_movimientos' and column_name = 'venta_id') then
+    raise exception 'El 004 ya está aplicado (y también el 005). No hace falta volver a correrlo: no se cambió nada.';
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 1. Tablas
 -- ---------------------------------------------------------------------

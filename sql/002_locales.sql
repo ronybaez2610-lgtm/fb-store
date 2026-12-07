@@ -8,6 +8,16 @@
 -- Todo el stock cargado antes de este script queda en Carapeguá.
 -- =====================================================================
 
+-- Si ya se corrieron scripts más nuevos (004 o 005), este ya está aplicado:
+-- se avisa y no se cambia nada (volver a correrlo achicaría las vistas nuevas).
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'v_movimientos' and column_name = 'pedido_id') then
+    raise exception 'El 002 ya está aplicado (y también uno más nuevo). No hace falta volver a correrlo: no se cambió nada.';
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 1. Locales
 -- ---------------------------------------------------------------------

@@ -144,6 +144,7 @@ La prueba de respaldo y restauración con una venta y sus cobros se hace en la e
 | No aparece la categoría Termos y guampas | Falta ejecutar `003_categorias.sql`. |
 | No aparece "Pedir a otro local" ni la pestaña Pedidos | Falta ejecutar `004_pedidos.sql`. |
 | Ventas dice "Falta un paso" | Falta ejecutar `005_ventas.sql`. |
+| Un script dice "ya está aplicado" (o "cannot drop columns from view") | Ese script ya estaba corrido y no cambió nada. Seguí con el siguiente que falte. |
 | "Sin conexión" | No hay internet en ese equipo. Cuando vuelva, tocá **Reintentar**. |
 
 Si alguien olvida su contraseña, el administrador la cambia en **Usuarios → Contraseña**. Cada persona puede cambiar la suya desde su menú.
