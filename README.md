@@ -3,7 +3,7 @@
 App privada para manejar la mercadería y las ventas del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.5.3 · Mercadería y ventas, con dos locales**
+**Versión 1.5.4 · Mercadería y ventas, con dos locales**
 
 ## Qué hace esta versión
 
@@ -30,6 +30,7 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
   - Los talles de calzado pueden llevar las escalas EUR, BR, UK y US de la etiqueta del fabricante.
   - El calzado se cuenta por par y lo demás por unidad.
   - Lo que viene en una sola medida lleva el talle **Único**. Los termos y vasos pueden usar la capacidad como talle (ej. `1,9 L` o `40 oz`).
+  - Un talle o un color se quita con el tachito: deja de venderse y de aparecer en las entradas, pero su historial queda. Solo se puede quitar si no tiene stock. Para volver a ponerlo, se toca en **Talles quitados** o se escribe de nuevo (mantiene el mismo código).
 - **Entradas de mercadería**:
   - El proveedor es opcional: se elige uno guardado o se agrega al recibir el pedido.
   - Se guardan la fecha, las cantidades y el costo (opcional).

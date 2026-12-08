@@ -50,7 +50,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
       h('div', { class: 'colores' }, m.colores.map(c => h('button', {
         type: 'button', class: c.id === color.id ? 'activo' : '',
         onclick: () => { color = c; history.replaceState(null, '', `#/productos/${m.id}?color=${c.id}`); pintar(); },
-      }, c.nombre, c.activo ? null : ' (inactivo)'))),
+      }, c.nombre, c.activo ? null : ' (quitado)'))),
       h('dl', { class: 'lista-datos', style: { marginTop: '10px' } },
         h('dt', null, 'Color'), h('dd', null, color.nombre),
         h('dt', null, 'Precio de venta'), h('dd', { class: 'num' }, gs(m.precio)),
@@ -91,7 +91,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
               h('td', { class: 'der num', 'data-etq': 'Reservado', 'data-movil': v.reservado ? null : 'ocultar' }, num(v.reservado)),
               h('td', { class: 'der num', 'data-etq': 'Disponible' }, h('strong', null, num(v.disponible)))],
           h('td', { class: 'der num', 'data-etq': 'Mínimo' }, num(v.stock_minimo)),
-          h('td', null, v.activo ? chipEstado(v.estado) : h('span', { class: 'chip' }, 'Inactivo'))))))) :
+          h('td', null, v.activo ? chipEstado(v.estado) : h('span', { class: 'chip' }, 'Quitado'))))))) :
         h('div', { class: 'tarjeta-pad tenue' }, 'Este color no tiene talles.'));
   }
 

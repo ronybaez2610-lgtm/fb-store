@@ -1,6 +1,6 @@
 // Nuevo producto / editar producto: datos, colores con fotos y talles (con escalas EUR, BR, UK y US).
 import { db, fotos } from '../api.js';
-import { h, icono, campo, inputGs, uuid, aviso, vaciar, prepararFoto, confirmar } from '../ui.js';
+import { h, icono, campo, inputGs, uuid, aviso, vaciar, prepararFoto, confirmar, num } from '../ui.js';
 
 const ROPA = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const UNIDADES = { l: 'L', lt: 'L', lts: 'L', litro: 'L', litros: 'L', ml: 'ml', cc: 'cc', oz: 'oz', cm: 'cm' };
@@ -58,6 +58,16 @@ export default async function productoForm({ params, ir }) {
     })) : [],
   };
 
+  // Quitar un talle o un color solo se puede sin stock. Antes había una casilla "Activo" que lo permitía:
+  // si quedó algo quitado con stock, se vuelve a poner (ese stock no se veía ni se podía vender).
+  const stockDe = v => (Number(v.fisico) || 0) + (Number(v.en_camino) || 0);
+  for (const c of estado.colores) {
+    const repuestos = c.variantes.filter(v => v.activo === false && stockDe(v) > 0);
+    repuestos.forEach(v => { v.activo = true; });
+    if (c.activo === false && c.variantes.some(v => stockDe(v) > 0)) { c.activo = true; repuestos.push(null); }
+    if (repuestos.length) c.repuesto = true;
+  }
+
   const cat = h('select', { class: 'select', required: true },
     h('option', { value: '' }, 'Elegí una categoría'),
     categorias.map(c => h('option', { value: String(c.id), selected: actual?.categoria_id === c.id }, c.nombre)));
@@ -81,17 +91,28 @@ export default async function productoForm({ params, ir }) {
       class: `input ${clase}`, value: v[k] ?? '', ...attrs,
       oninput: e => { v[k] = e.target.value; },
     });
-    const tr = h('tr', { class: v.activo === false ? 'inactiva' : '' },
+    return h('tr', null,
       h('td', null, v.existente
         ? h('div', null, h('strong', null, v.talle), h('div', { class: 'codigo tenue', style: { fontSize: '12px' } }, v.codigo))
         : inp('talle', 'w-talle', { placeholder: 'Talle' })),
       usaEscalas() ? ['talle_eur', 'talle_br', 'talle_uk', 'talle_us'].map(k => h('td', null, inp(k, 'w-escala', { placeholder: '—' }))) : null,
       h('td', null, inp('stock_minimo', 'w-min', { type: 'number', min: 0, inputmode: 'numeric' })),
-      h('td', null, v.existente
-        ? h('label', { class: 'casilla', title: 'Un talle con historial no se borra: se desactiva' },
-            h('input', { type: 'checkbox', checked: v.activo !== false, onchange: e => { v.activo = e.target.checked; tr.className = v.activo ? '' : 'inactiva'; } }), 'Activo')
-        : h('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Quitar talle', onclick: () => { c.variantes.splice(c.variantes.indexOf(v), 1); pintar(); } }, icono('borrar'))));
-    return tr;
+      h('td', null, h('button', { class: 'btn-icono', type: 'button', 'aria-label': `Quitar el talle ${v.talle || ''}`.trim(), title: 'Quitar este talle',
+        onclick: () => quitarTalle(c, v) }, icono('borrar'))));
+  }
+
+  // Un talle nuevo se borra de la lista. Uno guardado queda "quitado": no se vende ni aparece en las entradas,
+  // pero su historial se conserva y se puede volver a poner. Con stock no se puede quitar.
+  function quitarTalle(c, v) {
+    if (!v.existente) { c.variantes.splice(c.variantes.indexOf(v), 1); return pintar(); }
+    if (stockDe(v) > 0) return aviso(`Del talle ${v.talle} todavía hay ${num(stockDe(v))}: no se puede quitar mientras tenga stock.`, 'error');
+    v.activo = false; pintar();
+  }
+  function quitarColor(c, i) {
+    if (!c.existente) { estado.colores.splice(i, 1); return pintar(); }
+    const n = c.variantes.reduce((a, v) => a + stockDe(v), 0);
+    if (n > 0) return aviso(`Del color ${c.nombre} todavía hay ${num(n)}: no se puede quitar mientras tenga stock.`, 'error');
+    c.activo = false; pintar();
   }
 
   function bloqueColor(c, i) {
@@ -114,7 +135,8 @@ export default async function productoForm({ params, ir }) {
     const agregar = lista => {
       let n = 0;
       for (const t of lista) {
-        if (c.variantes.some(v => String(v.talle).trim().toLowerCase() === t.toLowerCase())) continue;
+        const ya = c.variantes.find(v => String(v.talle).trim().toLowerCase() === t.toLowerCase());
+        if (ya) { if (ya.activo === false) { ya.activo = true; n++; } continue; }   // estaba quitado: vuelve
         c.variantes.push({ id: uuid(), talle: t, stock_minimo: Number(minimo.value) || 0, activo: true });
         n++;
       }
@@ -127,21 +149,28 @@ export default async function productoForm({ params, ir }) {
       j > 0 && !f.cargando ? h('button', { class: 'quitar', type: 'button', title: 'Usar como principal', style: { right: '36px' }, onclick: () => { c.fotos.splice(j, 1); c.fotos.unshift(f); pintar(); } }, icono('estrella')) : null,
       h('button', { class: 'quitar', type: 'button', 'aria-label': 'Quitar foto', onclick: () => { c.fotos.splice(j, 1); pintar(); } }, icono('cerrar')));
 
+    if (c.activo === false) return h('div', { class: 'color-bloque color-quitado' },
+      h('div', null, h('strong', null, `Color ${i + 1}: ${c.nombre}`),
+        h('div', { class: 'tenue' }, 'Quitado: no se vende ni aparece en las entradas.')),
+      h('button', { class: 'btn btn-chico', type: 'button', onclick: () => { c.activo = true; pintar(); } }, icono('mas'), 'Volver a poner'));
+    const activos = c.variantes.filter(v => v.activo !== false), quitados = c.variantes.filter(v => v.activo === false);
     return h('div', { class: 'color-bloque' },
+      c.repuesto ? h('div', { class: 'nota', style: { marginBottom: '14px' } }, icono('info'),
+        h('div', null, 'Había talles quitados con stock en este color y se volvieron a poner. Tocá ', h('strong', null, 'Guardar producto'), ' para que quede así.')) : null,
       h('div', { class: 'color-cab' },
         campo(`Color ${i + 1}`, nombreColor),
-        c.existente
-          ? h('label', { class: 'casilla', style: { height: '52px' } }, h('input', { type: 'checkbox', checked: c.activo !== false, onchange: e => { c.activo = e.target.checked; } }), 'Activo')
-          : h('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Quitar color', style: { marginBottom: '6px' }, onclick: () => { estado.colores.splice(i, 1); pintar(); } }, icono('borrar'))),
+        h('button', { class: 'btn-icono', type: 'button', 'aria-label': 'Quitar color', title: 'Quitar este color', style: { marginBottom: '6px' }, onclick: () => quitarColor(c, i) }, icono('borrar'))),
       h('div', { class: 'campo-etq', style: { marginBottom: '8px' } }, 'Fotos'),
       h('div', { class: 'fotos-tira' }, c.fotos.map(sel),
         h('button', { class: 'foto-agregar', type: 'button', onclick: () => archivo.click() }, icono('camara'), 'Agregar fotos'), archivo),
       h('div', { class: 'campo-etq', style: { marginBottom: '8px' } }, `Talles (${unidad()})`),
-      c.variantes.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla-talles' },
+      activos.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla-talles' },
         h('thead', null, h('tr', null, h('th', null, 'Talle'),
           usaEscalas() ? ['EUR', 'BR', 'UK', 'US'].map(x => h('th', null, x)) : null,
           h('th', null, 'Mínimo'), h('th', null, ''))),
-        h('tbody', null, c.variantes.map(v => filaTalle(c, v))))) : h('p', { class: 'tenue', style: { margin: '0 0 6px' } }, 'Todavía no hay talles en este color.'),
+        h('tbody', null, activos.map(v => filaTalle(c, v))))) : h('p', { class: 'tenue', style: { margin: '0 0 6px' } }, 'Todavía no hay talles en este color.'),
+      quitados.length ? h('div', { class: 'talles-quitados' }, h('span', { class: 'tenue' }, 'Talles quitados (tocá uno para volver a ponerlo):'),
+        quitados.map(v => h('button', { class: 'btn btn-chico', type: 'button', title: 'Volver a poner este talle', onclick: () => { v.activo = true; pintar(); } }, icono('mas'), v.talle))) : null,
       h('div', { class: 'agregar-talles' }, rapida, h('span', { class: 'tenue' }, 'Mínimo'), minimo,
         h('button', { class: 'btn', type: 'button', onclick: () => { if (rapida.value.trim()) agregar(rango(rapida.value, usaEscalas())); else rapida.focus(); } }, icono('mas'), 'Agregar talles'),
         !usaEscalas() && cat.value ? rapidos().map(t => h('button', { class: 'btn btn-chico', type: 'button', onclick: () => agregar([t]) }, t)) : null),
@@ -172,6 +201,7 @@ export default async function productoForm({ params, ir }) {
     if (!nombre.value.trim()) return err('Escribí el nombre del producto.');
     if (precio.valorGs() === null) return err('Escribí el precio de venta.');
     if (!estado.colores.length) return err('Agregá al menos un color.');
+    if (!estado.colores.some(c => c.activo !== false)) return err('Dejá al menos un color sin quitar.');
     for (const c of estado.colores) {
       if (!c.nombre.trim()) return err('Cada color necesita un nombre.');
       if (c.fotos.some(f => f.cargando)) return err('Esperá a que terminen de prepararse las fotos.');
@@ -183,7 +213,7 @@ export default async function productoForm({ params, ir }) {
         vistos.add(t);
       }
     }
-    if (!estado.colores.some(c => c.variantes.length)) return err('Agregá al menos un talle.');
+    if (!estado.colores.some(c => c.activo !== false && c.variantes.some(v => v.activo !== false))) return err('Agregá al menos un talle.');
     const sinFoto = estado.colores.filter(c => !c.fotos.length).map(c => c.nombre);
     if (sinFoto.length && !(await confirmar('¿Guardar sin fotos?', `El color ${sinFoto.join(', ')} no tiene fotos. Podés agregarlas después.`, 'Guardar igual'))) return;
 

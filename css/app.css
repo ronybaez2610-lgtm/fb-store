@@ -326,7 +326,8 @@ textarea.input { height: auto; min-height: 92px; padding: 12px 16px; resize: ver
 .tabla-talles td { padding: 4px 6px; }
 .tabla-talles .input { height: 44px; font-size: 16px; padding: 0 10px; }
 .tabla-talles .w-talle { width: 110px; } .tabla-talles .w-escala { width: 86px; } .tabla-talles .w-min { width: 90px; }
-.tabla-talles tr.inactiva td { opacity: .45; }
+.talles-quitados { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.color-quitado { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--fondo); }
 .agregar-talles { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 .agregar-talles .input { width: 220px; height: 44px; }
 .barra-guardar { position: sticky; bottom: 0; display: flex; gap: 12px; justify-content: flex-end; padding: 16px 0; background: linear-gradient(transparent, var(--fondo) 30%); }
