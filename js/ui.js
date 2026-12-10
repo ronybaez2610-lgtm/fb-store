@@ -36,10 +36,18 @@ const df = new Intl.DateTimeFormat('es-PY', { timeZone: TIENDA.zona, day: '2-dig
 const dtf = new Intl.DateTimeFormat('es-PY', { timeZone: TIENDA.zona, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 export const fecha = d => d ? df.format(typeof d === 'string' && d.length === 10 ? new Date(d + 'T12:00:00') : new Date(d)) : '—';
 export const fechaHora = d => d ? dtf.format(new Date(d)) : '—';
-export function hoyISO() {
+// El día (AAAA-MM-DD) en la hora de la tienda
+export function diaISO(d = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TIENDA.zona, year: 'numeric', month: '2-digit', day: '2-digit' })
-    .formatToParts(new Date()).map(x => [x.type, x.value]));
+    .formatToParts(new Date(d)).map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
+}
+export const hoyISO = () => diaISO();
+const hm = new Intl.DateTimeFormat('es-PY', { timeZone: TIENDA.zona, hour: '2-digit', minute: '2-digit' });
+// "hoy a las 14:32", "ayer a las 9:05" o "el 06/12/2026 a las 18:40"
+export function cuando(d) {
+  const dia = diaISO(d), hoy = hoyISO(), ayer = diaISO(Date.now() - 864e5);
+  return `${dia === hoy ? 'hoy' : dia === ayer ? 'ayer' : `el ${fecha(dia)}`} a las ${hm.format(new Date(d))}`;
 }
 export const nEnvio = n => `ENV-${String(n).padStart(4, '0')}`;
 export const nPedido = n => `PED-${String(n).padStart(4, '0')}`;
@@ -101,6 +109,9 @@ const ICONOS = {
   cliente: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-7 8-7s7.2 3 8 7"/>',
   imprimir: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   barras: '<path d="M3 5v14M6.5 5v14M9 5v14M12.5 5v14M15 5v14M18 5v14M21 5v14"/>',
+  nube: '<path d="M7 19a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.9 9 4.5 4.5 0 0 1 17.5 19z"/>',
+  sinRed: '<path d="M7 19a4.5 4.5 0 0 1-.7-8.95 6 6 0 0 1 1.2-2.6M10.5 5.3A6 6 0 0 1 17.9 9a4.5 4.5 0 0 1 2.4 7.6M17 19H7"/><path d="m3 3 18 18"/>',
+  subir: '<path d="M7 19a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.9 9 4.5 4.5 0 0 1 17.5 19"/><path d="M12 19v-7m-3 3 3-3 3 3"/>',
 };
 export function icono(nombre, clase = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

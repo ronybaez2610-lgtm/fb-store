@@ -1,7 +1,8 @@
 // Arranque, sesión, estructura (menú lateral / barra inferior) y navegación por #rutas.
-import { sesion, salir, db, alCambiarSesion, alFallarServidor, ApiError } from './api.js';
+import { sesion, salir, db, alCambiarSesion, alFallarServidor, ApiError, usarSinRed } from './api.js';
 import { reportar, enviar as enviarErrores } from './errores.js';
-import { h, vaciar, icono, logo, cargarLogo, iniciales, fecha, cargando, errorVista, aviso } from './ui.js';
+import { h, vaciar, icono, logo, cargarLogo, iniciales, fecha, cargando, errorVista, aviso, cuando, num, nVenta, nEntrada, confirmar } from './ui.js';
+import * as sinRed from './sinred.js';
 import { iniciarLector, claveDesdeBarras, esDeClave, esDeFabrica } from './codigos.js';
 import { TIENDA, VERSION } from './config.js';
 
@@ -23,6 +24,7 @@ const MENU = [
   { id: 'inventario', ruta: '/inventario', icono: 'inventario', texto: 'Inventario' },
   { id: 'compras', ruta: '/compras', icono: 'compras', texto: 'Compras' },
   { id: 'envios', ruta: '/envios', icono: 'envio', texto: 'Envíos', locales: true },
+  { id: 'sin-internet', ruta: '/sin-internet', icono: 'nube', texto: 'Sin internet' },
   { id: 'usuarios', ruta: '/usuarios', icono: 'usuarios', texto: 'Usuarios', admin: true, sep: true },
   { id: 'soporte', ruta: '/soporte', icono: 'info', texto: 'Soporte', admin: true },
 ];
@@ -52,6 +54,7 @@ const RUTAS = [
   { re: /^\/caja$/, nav: 'caja', modulo: () => import('./views/caja.js') },
   { re: /^\/usuarios$/, nav: 'usuarios', permiso: 'admin', modulo: () => import('./views/usuarios.js') },
   { re: /^\/soporte$/, nav: 'soporte', permiso: 'admin', modulo: () => import('./views/soporte.js') },
+  { re: /^\/sin-internet$/, nav: 'sin-internet', modulo: () => import('./views/sin_internet.js') },
 ];
 
 // La base tiene la etapa de ventas si el perfil trae el permiso nuevo (script 005).
@@ -80,11 +83,18 @@ async function cargarPerfil() {
   }
   perfil = p;
   locales = ls.filter(l => l.activo);
-  try {
-    localStorage.setItem('fbstore.perfil', JSON.stringify(p));
-    localStorage.setItem('fbstore.locales', JSON.stringify(locales));
-  } catch { /* sin espacio */ }
+  guardarLocales();
+  try { localStorage.setItem('fbstore.perfil', JSON.stringify(p)); } catch { /* sin espacio */ }
   elegirLocal();
+}
+const guardarLocales = () => { try { localStorage.setItem('fbstore.locales', JSON.stringify(locales)); } catch { /* sin espacio */ } };
+
+// Los locales cambian poco, pero la caja de cada uno se puede elegir desde otro equipo: al volver la conexión se releen.
+async function actualizarLocales() {
+  try {
+    const ls = (await db.select('locales', { order: 'orden.asc' }, { soloRed: true })).filter(l => l.activo);
+    if (ls.length === locales.length) { locales.splice(0, locales.length, ...ls); guardarLocales(); }
+  } catch { /* sin conexión: queda lo que había */ }
 }
 
 function perfilGuardado() {
@@ -195,6 +205,7 @@ function armarMarco() {
     : h('div', { class: 'barra-dato' }, icono('lugar'), TIENDA.ciudad);
   document.addEventListener('click', cerrarLocales);
 
+  const banda = h('div', { class: 'banda-red', hidden: true, role: 'status', 'aria-live': 'polite' });
   const el = h('div', { class: 'app' },
     h('aside', { class: 'lateral' },
       h('a', { class: 'lateral-marca', href: '#/', style: { color: 'inherit' } }, logo(), h('strong', null, TIENDA.nombre)),
@@ -206,10 +217,62 @@ function armarMarco() {
         h('div', { class: 'barra-sep' }),
         h('div', { class: 'barra-dato num' }, icono('calendario'), fecha(new Date())),
         avatar),
+      banda,
       vista),
     movil);
-  return { el, vista, enlaces };
+  return { el, vista, enlaces, banda };
 }
+
+// ---- banda de conexión: sin internet, subiendo lo cargado sin conexión, o algo que no se pudo subir
+const cargas = n => `${num(n)} ${n === 1 ? 'carga' : 'cargas'}`;
+function pintarBanda(e) {
+  const banda = marco?.banda;
+  if (!banda) return;
+  const ver = (texto = 'Ver') => h('a', { href: '#/sin-internet' }, texto);
+  let clase = '', ico = 'sinRed', partes = [];
+  if (!e.enLinea) {
+    clase = 'sin';
+    partes = [h('strong', null, 'Sin internet. '), e.copiaDe ? `Ves los datos guardados ${cuando(e.copiaDe)}. ` : 'Seguís trabajando con lo guardado en este equipo. ',
+      e.pendientes ? [`${cargas(e.pendientes)} ${e.pendientes === 1 ? 'espera' : 'esperan'} para subirse. `, ver()] : ver('Qué se puede hacer')];
+  } else if (e.subiendo) {
+    clase = 'sube'; ico = 'subir';
+    partes = [h('strong', null, 'Volvió la conexión. '), `Subiendo ${e.pendientes === 1 ? 'lo cargado' : cargas(e.pendientes)} sin internet…`];
+  } else if (e.errores) {
+    clase = 'mal'; ico = 'alerta';
+    partes = [h('strong', null, `${e.errores === 1 ? 'Una carga hecha' : `${num(e.errores)} cargas hechas`} sin internet no se ${e.errores === 1 ? 'pudo' : 'pudieron'} subir. `), ver('Revisar')];
+  } else if (e.copiaDe) {
+    clase = 'sin';
+    partes = [h('strong', null, 'La conexión está lenta. '), `Ves los datos guardados ${cuando(e.copiaDe)}. `,
+      h('button', { type: 'button', class: 'enlace', onclick: () => mostrar() }, 'Reintentar')];
+  } else if (e.pendientes) {
+    clase = 'sube'; ico = 'subir';
+    partes = [`${cargas(e.pendientes)} hechas sin internet ${e.pendientes === 1 ? 'espera' : 'esperan'} para subirse`,
+      e.falta006 ? ' (falta actualizar la base de datos: avisale al administrador). ' : '. ', ver()];
+  }
+  banda.hidden = !clase;
+  banda.className = `banda-red ${clase}`;
+  vaciar(banda).append(icono(ico), h('span', null, partes));
+}
+sinRed.alCambiar(pintarBanda);
+
+// Lo que se pueda estar llenando no se pisa: solo se vuelven a pintar las pantallas que muestran datos.
+const esFormulario = () => /\/(nueva|nuevo|editar)$/.test(rutaActual()) || rutaActual() === '/etiquetas';
+window.addEventListener('fb:subido', e => {
+  const l = e.detail, ventas = l.filter(x => x.tipo === 'crear_venta' && x.numero), entradas = l.filter(x => x.tipo === 'registrar_compra' && x.numero);
+  const que = [ventas.length ? `${ventas.length === 1 ? 'la venta' : 'las ventas'} ${ventas.map(x => nVenta(x.numero)).join(', ')}` : null,
+    entradas.length ? `${entradas.length === 1 ? 'la entrada' : 'las entradas'} ${entradas.map(x => nEntrada(x.numero)).join(', ')}` : null].filter(Boolean);
+  aviso(`Se subió lo cargado sin internet${que.length ? `: ${que.join(' y ')}` : ''}.`);
+  if (perfil && !esFormulario()) mostrar();
+});
+window.addEventListener('fb:conexion', () => {
+  if (!perfil) return;
+  actualizarLocales();
+  sinRed.refrescarCopia({ ventas: hayVentas() });
+  if (sinRed.estadoActual().copiaDe !== null && !esFormulario()) mostrar();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && perfil) { sinRed.refrescarCopia({ ventas: hayVentas() }); sinRed.sincronizar(); }
+});
 
 async function cambiarClave() {
   document.querySelector('.menu-usuario')?.remove();
@@ -220,6 +283,10 @@ async function cambiarClave() {
 async function cerrarSesion() {
   document.querySelector('.menu-usuario')?.remove();
   document.querySelector('.hoja-mas')?.remove();
+  const { pendientes, errores } = sinRed.estadoActual();
+  if (pendientes + errores && !await confirmar('Hay cargas sin subir',
+    `${cargas(pendientes + errores)} hechas sin internet todavía no ${pendientes + errores === 1 ? 'se subió' : 'se subieron'}. Quedan guardadas en este equipo y se suben cuando vuelvas a entrar acá con tu usuario. ¿Cerrar sesión igual?`,
+    'Cerrar sesión')) return;
   try { localStorage.removeItem('fbstore.perfil'); } catch { /* nada */ }
   await salir();
 }
@@ -243,8 +310,12 @@ async function mostrar() {
     }
     if (mio !== turno) return;
     enviarErrores();   // si quedaron errores anotados sin internet, se mandan ahora
+    sinRed.recontar();
+    sinRed.sincronizar();
+    sinRed.refrescarCopia({ ventas: hayVentas() });
   }
-  if (!marco || !raiz.contains(marco.el)) { marco = armarMarco(); vaciar(raiz).appendChild(marco.el); }
+  if (!marco || !raiz.contains(marco.el)) { marco = armarMarco(); vaciar(raiz).appendChild(marco.el); pintarBanda(sinRed.estadoActual()); }
+  sinRed.nuevaPantalla();
 
   const ruta = rutaActual();
   const r = RUTAS.find(x => x.re.test(ruta));
@@ -300,7 +371,12 @@ function alLeerCodigo(texto) {
 async function abrirEscaneado(clave) {
   let v;
   try { v = (await db.select('v_inventario', { modelo_numero: `eq.${Number(clave.slice(0, 4))}` })).find(x => esDeClave(x.codigo, clave)); }
-  catch (e) { return aviso(e.message, 'error'); }
+  catch (e) {
+    // sin internet: se busca en la copia del stock
+    const copia = e.code === 'offline' ? await sinRed.inventarioDeCopia() : null;
+    if (!copia) return aviso(e.message, 'error');
+    v = copia.find(x => esDeClave(x.codigo, clave));
+  }
   if (!v) return aviso(`No hay ningún producto con el código ${clave}.`, 'error');
   const vende = hayVentas() && puede('ventas');
   const aca = localSel ?? perfil.local_id ?? (locales.find(l => l.es_central) || locales[0])?.id;
@@ -313,6 +389,11 @@ async function abrirEscaneado(clave) {
 iniciarLector(alLeerCodigo, () => !!perfil && !!marco && raiz.contains(marco.el));
 
 alCambiarSesion(s => { if (!s) { perfil = null; mostrar(); } });
+usarSinRed(sinRed);
+sinRed.configurar({
+  locales: () => locales, perfil: () => perfil,
+  alCambiarLocal: l => { const i = locales.findIndex(x => x.id === l.id); if (i >= 0) { locales[i] = { ...locales[i], ...l }; guardarLocales(); } },
+});
 alFallarServidor((e, donde) => reportar(e, `Error del servidor en ${donde}`));
 window.addEventListener('error', e => /ResizeObserver loop/.test(e.message) || reportar(e.error || e.message, e.filename ? `En ${e.filename.split('/').slice(-2).join('/')}:${e.lineno}` : ''));
 window.addEventListener('unhandledrejection', e => { if (!(e.reason instanceof ApiError)) reportar(e.reason, 'Promesa sin manejar'); });

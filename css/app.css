@@ -594,6 +594,35 @@ textarea.input { height: auto; min-height: 92px; padding: 12px 16px; resize: ver
 .previa .etq-vacia { background: repeating-linear-gradient(-45deg, #F4F6FA 0 6px, #fff 6px 12px); outline: 1px dashed #D7DCE5; outline-offset: -1px; }
 .ajuste-fino summary { cursor: pointer; font-weight: 600; color: var(--azul); margin-bottom: 10px; }
 
+/* Trabajo sin internet: banda de conexión, lo que espera para subirse y la pantalla Sin internet */
+.banda-red { display: flex; align-items: center; gap: 10px; padding: 10px 32px; font-size: 15px; line-height: 1.35; position: sticky; top: var(--barra); z-index: 9; border-bottom: 1px solid; }
+.banda-red .ico { width: 20px; height: 20px; flex: none; }
+.banda-red.sin { background: #FFF8E3; color: #6E4A00; border-color: #F5DE9C; }
+.banda-red.sube { background: #F1F5FF; color: #233A73; border-color: #D5E0FA; }
+.banda-red.mal { background: var(--rojo-suave); color: var(--rojo); border-color: #F5C2C2; }
+.banda-red a, .banda-red .enlace { color: inherit; font-weight: 700; text-decoration: underline; white-space: nowrap; }
+button.enlace { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
+.pendientes { margin-bottom: 20px; border: 1px solid #F5DE9C; }
+.pendientes.con-error { border-color: #F5C2C2; }
+.pendiente-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--ambar-suave); color: var(--ambar); }
+.pendiente-ico.mal { background: var(--rojo-suave); color: var(--rojo); }
+.pendiente-ico .ico { width: 20px; height: 20px; }
+.estado-red { display: flex; align-items: center; gap: 14px; }
+.estado-red .pendiente-ico { width: 52px; height: 52px; border-radius: 14px; }
+.estado-red .pendiente-ico.ok { background: var(--menta-suave); color: var(--verde); }
+.estado-red .pendiente-ico .ico { width: 26px; height: 26px; }
+.estado-red strong { display: block; font-size: 19px; }
+.caja-local { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-top: 1px solid var(--linea); flex-wrap: wrap; }
+.caja-local > div { flex: 1; min-width: 200px; }
+.lista-puntos { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.fila-nombre-equipo { display: flex; gap: 10px; align-items: flex-end; }
+.fila-nombre-equipo .campo { flex: 1; margin: 0; }
+@media (max-width: 900px) {
+  .banda-red { top: 62px; padding: 8px 16px; font-size: 14px; }
+  .caja-local { padding: 14px 16px; }
+  .fila-nombre-equipo { flex-direction: column; align-items: stretch; }
+}
+
 /* Al imprimir desde la pantalla de etiquetas sale solo lo que armó; las demás pantallas se imprimen como siempre */
 .impresion { display: none; }
 @media print {
