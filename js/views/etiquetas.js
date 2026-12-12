@@ -1,11 +1,12 @@
 // Etiquetas con código de barras para pegar en cada caja o prenda: hoja A4 de etiquetas adhesivas
 // o rollo de impresora térmica. Al escanear una etiqueta con el lector se abre la venta con ese artículo.
-// Llega con ?color= (todos los talles de un color), ?compra= (lo de una entrada) o ?v= (un talle).
+// Llega con ?color= (todos los talles de un color), ?compra= (lo de una entrada), ?op= (una entrada hecha sin internet) o ?v= (un talle).
 import { db, fotos } from '../api.js';
 import { h, icono, gs, num, normal, aviso, vaciar, campo, nEntrada, destacar } from '../ui.js';
 import { svgCode128, modulos } from '../code128.js';
 import { barrasDe, textoCodigo, esCodigo, esDeClave } from '../codigos.js';
 import { TIENDA } from '../config.js';
+import * as sr from '../sinred.js';
 
 // Medidas en milímetros. hoja: columnas, filas, margen izquierdo y de arriba, y paso entre etiquetas.
 // anchoBarras: lo que puede ocupar el código de barras con sus márgenes en blanco (que pueden pisar el
@@ -86,9 +87,10 @@ function paginas(fmt, lista, { precio, ajusteX = 0, ajusteY = 0, borde = false, 
 }
 
 export default async function etiquetas({ query, local, locales, nombreLocal, escaner, alSalir }) {
-  const [todas, compra] = await Promise.all([
+  const [todas, compra, op] = await Promise.all([
     db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }),
     query.get('compra') ? db.rpc('detalle_compra', { id: query.get('compra') }) : null,
+    query.get('op') ? sr.operacion(query.get('op')) : null,   // una entrada hecha sin internet que todavía no se subió
   ]);
   const porId = new Map(todas.map(v => [v.id, v]));
   const activas = todas.filter(v => v.activo);
@@ -102,6 +104,11 @@ export default async function etiquetas({ query, local, locales, nombreLocal, es
   if (compra) {
     for (const i of compra.items || []) { const v = porId.get(i.variante_id); if (v && i.cantidad > 0) items.push({ v, cantidad: i.cantidad }); }
     origen = `Lo recibido en la entrada ${nEntrada(compra.numero)}: una etiqueta por unidad.`;
+  } else if (op?.tipo === 'registrar_compra') {
+    for (const i of op.datos.items || []) { const v = porId.get(i.variante_id); if (v && i.cantidad > 0) items.push({ v, cantidad: i.cantidad }); }
+    origen = 'Lo recibido en la entrada hecha sin internet (todavía sin número): una etiqueta por unidad.';
+  } else if (query.get('op')) {
+    origen = 'Esa entrada ya se subió: buscala en Compras para imprimir sus etiquetas, o elegí los artículos con el buscador.';
   } else if (query.get('color')) {
     const vs = activas.filter(v => v.color_id === query.get('color'));
     const conStock = vs.some(v => fisicoAca(v) > 0);

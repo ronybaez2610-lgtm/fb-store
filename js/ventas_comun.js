@@ -98,7 +98,9 @@ export async function dialogoCliente(cliente = null, nombreInicial = '') {
       texto: 'Guardar cliente', clase: 'btn-primario',
       accion: async () => {
         if (!nombre.value.trim()) { aviso('Escribí el nombre del cliente.', 'error'); nombre.focus(); return false; }
-        return db.rpc('guardar_cliente', { id, nombre: nombre.value, telefono: telefono.value, direccion: direccion.value, nota: nota.value });
+        // sin internet queda en el equipo y se sube antes que la venta que lo usa
+        return db.rpc('guardar_cliente', { id, nombre: nombre.value, telefono: telefono.value, direccion: direccion.value, nota: nota.value },
+          { sinRed: { resumen: `${cliente ? 'Datos de' : 'Cliente nuevo:'} ${nombre.value.trim()}` } });
       },
     }],
   });
@@ -114,7 +116,7 @@ export function selectorCliente(clientes, { inicial = null, alCambiar, textoVaci
   const elegir = c => { elegido = c; buscar.value = ''; encontrados = []; pintar(); alCambiar?.(c); };
   const nuevo = async () => {
     const c = await dialogoCliente(null, /\d/.test(buscar.value) ? '' : buscar.value.trim());
-    if (c?.id) { clientes.push(c); elegir(c); aviso(`Cliente ${c.nombre} guardado.`); }
+    if (c?.id) { clientes.push(c); elegir(c); aviso(c.pendiente ? `Cliente ${c.nombre} guardado en este equipo: se sube cuando vuelva la conexión.` : `Cliente ${c.nombre} guardado.`); }
   };
   const pintarResultados = () => {
     vaciar(resultados);

@@ -3,7 +3,7 @@
 App privada para manejar la mercadería y las ventas del local desde la laptop y los celulares Android.
 Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con GitHub Pages.
 
-**Versión 1.5.4 · Mercadería y ventas, con dos locales**
+**Versión 1.6.0 · Mercadería y ventas, con dos locales y trabajo sin internet**
 
 ## Qué hace esta versión
 
@@ -62,7 +62,15 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 - **Soporte** (solo el administrador):
   - Registro de errores de todos los equipos, con un botón "Copiar informe".
   - Prueba de fluidez del catálogo y del inventario, como pide el documento de requisitos.
-- **Sin internet** la app abre igual y avisa que no hay conexión. Guardar ventas sin conexión llega en la próxima etapa.
+- **Sin internet** (necesita el script `006_sin_internet.sql`):
+  - La app abre igual y muestra productos, precios, stock y clientes con la copia guardada en el equipo. Arriba se ve de cuándo es la copia.
+  - Se pueden hacer ventas cobradas, reservas, ventas a crédito (con cliente nuevo y plan de pago) y entradas de mercadería.
+  - Sin conexión vende **solo la caja de cada local**, para no vender dos veces el mismo par desde dos equipos. Se elige con internet, en **Más → Sin internet → Usar este equipo**. Las entradas se pueden cargar desde cualquier equipo.
+  - Lo cargado queda en el equipo y ya se descuenta del stock que muestra. Ventas, Compras y la caja lo muestran aparte, como "hecho sin internet", hasta que se sube.
+  - Al volver la conexión se sube solo, en el mismo orden, con la hora en que se hizo y sin duplicarse. Ahí cada venta recibe su número.
+  - Si algo no se puede subir (por ejemplo, otro equipo vendió el último par mientras tanto), queda marcado en **Más → Sin internet**, con el motivo, para reintentarlo o descartarlo.
+  - Las etiquetas de una entrada hecha sin internet se pueden imprimir enseguida.
+  - Las fotos del catálogo quedan guardadas para verlas sin conexión.
 
 ## Puesta en marcha (una sola vez)
 
@@ -75,12 +83,15 @@ Los datos viven en Supabase (proyecto `fb-store`) y la app se publica gratis con
 5. Abrí otra consulta con `sql/003_categorias.sql` y tocá **Run**. Tiene que decir **Categorías listas: Botines, Championes, Ropa, Accesorios, Termos y guampas**.
 6. Abrí otra consulta con `sql/004_pedidos.sql` y tocá **Run**. Tiene que decir **Pedidos listos**.
 7. Abrí otra consulta con `sql/005_ventas.sql` y tocá **Run**. Tiene que decir **Ventas listas**.
+8. Abrí otra consulta con `sql/006_sin_internet.sql` y tocá **Run**. Tiene que decir **Trabajo sin internet listo**.
 
 Los scripts se ejecutan siempre en ese orden. Si alguna vez volvés a correr uno, corré después todos los que le siguen.
 
-Si ya estaban usando la versión 1.0.0, corré del 002 al 005: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
+Si ya estaban usando la versión 1.5, corré solo el 006, antes de publicar la 1.6.0.
 
-Si ya estaban usando la 1.1.0, corré del 003 al 005. Con la 1.2.0, el 004 y el 005. Con la 1.3, solo el 005. Ningún código que ya exista cambia.
+Si ya estaban usando la versión 1.0.0, corré del 002 al 006: lo que ya cargaron queda en Carapeguá. Lo que esté en Paraguarí pasalo con un envío.
+
+Si ya estaban usando la 1.1.0, corré del 003 al 006. Con la 1.2.0, del 004 al 006. Con la 1.3, el 005 y el 006. Ningún código que ya exista cambia.
 
 El 005 le da el permiso **Precios y ganancias** a quienes ya podían anular (la mamá y el tío). Revisalo en **Usuarios**.
 
@@ -143,7 +154,9 @@ El documento pide comprobar algunas cosas en los equipos del local:
    - Objetivo: perder **5 % de cuadros o menos**, sin pausas visibles.
    - El resultado queda guardado con el equipo y la frecuencia de su pantalla.
 
-La prueba de respaldo y restauración con una venta y sus cobros se hace en la etapa de trabajo sin internet, junto con las copias de seguridad.
+4. **Sin internet:** en cada local, con internet, abrí **Más → Sin internet** en el equipo que va a cobrar y tocá **Usar este equipo**. Después probá con el wifi y los datos apagados: hacé una venta, volvé a prender internet y fijate que aparezca en Ventas con su número.
+
+La prueba de respaldo y restauración con una venta y sus cobros se hace junto con las copias de seguridad.
 
 ## Si algo no funciona
 
@@ -151,14 +164,17 @@ La prueba de respaldo y restauración con una venta y sus cobros se hace en la e
 |---|---|
 | "Usuario o contraseña incorrectos." | Revisá que el usuario esté creado en Supabase con `@fbstore.local` y con **Auto Confirm User**. |
 | "Tu usuario está desactivado o no tiene perfil." | Activalo en **Usuarios**. Si lo creaste antes de correr el script, volvé a ejecutar `001_mercaderia.sql`. |
-| "No se pudo cargar" con un texto técnico | Volvé a ejecutar los scripts de `sql`, del 001 al 005, en ese orden. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
+| "No se pudo cargar" con un texto técnico | Volvé a ejecutar los scripts de `sql`, del 001 al 006, en ese orden. Si sigue, andá a **Soporte**, copiá el informe y pegalo en el chat. |
 | "Falta actualizar la base de datos" | Falta correr algún script de la carpeta `sql`. Corré los que falten, en orden. |
 | No aparece el selector de local arriba | Falta ejecutar `002_locales.sql`. |
 | No aparece la categoría Termos y guampas | Falta ejecutar `003_categorias.sql`. |
 | No aparece "Pedir a otro local" ni la pestaña Pedidos | Falta ejecutar `004_pedidos.sql`. |
 | Ventas dice "Falta un paso" | Falta ejecutar `005_ventas.sql`. |
+| "Sin internet todavía no se puede guardar: falta correr el script 006" | Falta ejecutar `006_sin_internet.sql`. |
+| "Sin internet, en … vende solo la caja" | Ese equipo no es la caja del local. Vendé desde la caja, o esperá a que vuelva internet. Para cambiar la caja: con internet, **Más → Sin internet**. |
+| "No se pudo subir" en algo hecho sin internet | Abrí **Más → Sin internet**: dice el motivo. Corregí lo que haga falta y tocá **Reintentar**, o **Descartar** si ya no corresponde. |
 | Un script dice "ya está aplicado" (o "cannot drop columns from view") | Ese script ya estaba corrido y no cambió nada. Seguí con el siguiente que falte. |
-| "Sin conexión" | No hay internet en ese equipo. Cuando vuelva, tocá **Reintentar**. |
+| "Sin conexión" | No hay internet y esa pantalla todavía no estaba guardada en el equipo. Cuando vuelva, tocá **Reintentar**. |
 | El lector no hace nada al escanear | Probalo en el Bloc de notas: tiene que escribir el número del código (ej. `00010140`) y bajar de renglón. Si no baja de renglón, configurá el lector para que termine con Enter (viene en el manual, con un código para escanear). |
 | "El código … no es de una etiqueta" | Se escaneó el código del fabricante. Escaneá la etiqueta impresa desde la app. |
 | La etiqueta sale cortada, chica o corrida | En la ventana de impresión: márgenes **Ninguno**, escala **100 %** y el tamaño de papel de la etiqueta. En hojas A4 queda el **Ajuste fino**. |
@@ -183,6 +199,7 @@ sw.js                   Guarda la app en el equipo para abrir sin internet
 css/app.css             Estilos (azul noche y menta)
 js/config.js            Dirección del proyecto de Supabase
 js/api.js               Conexión con Supabase (sesión, datos y fotos)
+js/sinred.js            Trabajo sin internet: copia de los datos y cola de lo cargado
 js/ui.js                Piezas de pantalla, formatos (Gs., fechas) y avisos
 js/app.js               Menú, permisos y navegación
 js/ventas_comun.js      Piezas de ventas: cobros, plan de pago y clientes
@@ -197,14 +214,13 @@ sql/002_locales.sql     Base de datos: dos locales, stock por local y envíos
 sql/003_categorias.sql  Base de datos: categorías Ropa, Accesorios y Termos y guampas; talle Único
 sql/004_pedidos.sql     Base de datos: pedidos entre locales (apartar, mandar o cancelar)
 sql/005_ventas.sql      Base de datos: ventas, reservas, cobros, clientes, cambios y caja
+sql/006_sin_internet.sql Base de datos: caja de cada local y subida de lo cargado sin internet
+test/                   Pruebas (base local, simulador de Supabase y pruebas sin internet)
 ```
 
 ## Próximas etapas
 
-1. **Trabajo sin internet:**
-   - Guardar ventas y cobros en el equipo durante un corte, con caja designada.
-   - Sincronizar sin duplicar al volver la conexión.
-   - Copia de seguridad y prueba de restauración con una venta y sus cobros.
+1. **Copias de seguridad** y prueba de restauración con una venta y sus cobros.
 2. **Mejoras** que vayan pidiendo con el uso.
 
 Todo lo que se cargue ahora (productos, fotos, proveedores, entradas, envíos, ventas y cobros) se sigue usando tal cual en las próximas etapas.

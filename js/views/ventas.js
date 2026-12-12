@@ -2,6 +2,7 @@
 import { db } from '../api.js';
 import { h, icono, gs, num, fecha, nVenta, normal, vaciar, vacio, hoyISO } from '../ui.js';
 import { chipVenta, chipSaldo } from '../ventas_comun.js';
+import * as sr from '../sinred.js';
 
 const ESTADOS = [
   ['', 'Todas'], ['reservada', 'Reservas'], ['entregada', 'Entregadas'], ['debe', 'Con saldo'],
@@ -10,8 +11,16 @@ const ESTADOS = [
 const PERIODOS = [['hoy', 'Hoy'], ['7', 'Últimos 7 días'], ['mes', 'Este mes'], ['', 'Todo']];
 
 export default async function ventas({ puede, ir, local, locales, nombreLocal, query }) {
-  const todas = await db.todos('v_ventas', { order: 'creada_en.desc' });
+  // sin internet se ve la lista guardada la última vez que se abrió (si no hay, solo lo que espera para subirse)
+  let todas, sinLista = false;
+  try { todas = await db.todos('v_ventas', { order: 'creada_en.desc' }); }
+  catch (e) { if (e.code !== 'offline') throw e; todas = []; sinLista = true; }
   const filas = todas.filter(v => !local || v.local_id === local);
+  const pendientes = [
+    await sr.bloquePendientes(['crear_venta'], { local, titulo: 'Ventas hechas sin internet' }),
+    sinLista ? h('div', { class: 'nota nota-alerta', style: { marginBottom: '20px' } }, icono('sinRed'),
+      h('div', null, 'Sin internet: la lista de ventas se ve cuando vuelva la conexión (en este equipo no quedó guardada).')) : null,
+  ];
   const varios = locales.length > 1, verLocal = varios && !local, verGanancia = puede('precios');
 
   const buscar = h('input', { class: 'input', type: 'search', placeholder: 'Buscar por número, cliente o teléfono…', 'aria-label': 'Buscar', value: query.get('q') || '' });
@@ -75,12 +84,14 @@ export default async function ventas({ puede, ir, local, locales, nombreLocal, q
     return h('div', { 'data-titulo': 'Ventas' },
       h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Ventas'), h('div', { class: 'sub' }, local ? `En ${nombreLocal(local)}.` : 'Ventas de mostrador y reservas.')),
         h('div', { class: 'acciones' }, nueva)),
-      vacio('Todavía no hay ventas', 'Registrá la primera con "Nueva venta": se la lleva en el acto o queda reservada con seña.', nueva?.cloneNode(true)));
+      pendientes,
+      sinLista ? null : vacio('Todavía no hay ventas', 'Registrá la primera con "Nueva venta": se la lleva en el acto o queda reservada con seña.', nueva?.cloneNode(true)));
   }
   aplicar();
   return h('div', { 'data-titulo': 'Ventas' },
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Ventas'), h('div', { class: 'sub' }, local ? `En ${nombreLocal(local)}.` : 'Ventas de mostrador y reservas.')),
       h('div', { class: 'acciones' }, h('a', { class: 'btn', href: '#/clientes' }, icono('cliente'), 'Clientes'), h('a', { class: 'btn', href: '#/caja' }, icono('caja'), 'Caja del día'), nueva)),
+    pendientes,
     h('div', { class: 'filtros' }, h('div', { class: 'input-ico' }, icono('buscar'), buscar), est, per),
     h('div', { class: 'tarjeta resumen-lista-env' }, resumen),
     tabla, nada, h('div', { class: 'acciones-fila', style: { justifyContent: 'center', marginTop: '16px' } }, masBtn));

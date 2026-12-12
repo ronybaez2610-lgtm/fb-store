@@ -2,6 +2,7 @@
 import { db, fotos } from '../api.js';
 import { h, icono, num, gs, uuid, hoyISO, normal, aviso, vaciar, campo, inputGs, nEntrada, destacar } from '../ui.js';
 import { textoCodigo, esCodigo, esDeClave } from '../codigos.js';
+import * as sr from '../sinred.js';
 
 export default async function compraForm({ query, ir, locales, local, perfil, escaner }) {
   const varios = locales.length > 1;
@@ -127,12 +128,20 @@ export default async function compraForm({ query, ir, locales, local, perfil, es
     if (modoProv === 'nuevo' && !nomProv.value.trim()) return aviso('Escribí el nombre del proveedor nuevo.', 'error');
     guardarBtn.disabled = true; guardarBtn.textContent = 'Registrando…';
     try {
+      // sin internet queda en el equipo (desde cualquier equipo) y se sube sola al volver la conexión
+      const recibe = localEl ? Number(localEl.value) : (porDefecto ?? locales[0]?.id ?? null);
+      const proveedor = modoProv === 'existente' ? provs.find(p => p.id === selProv.value)?.nombre : modoProv === 'nuevo' ? nomProv.value.trim() : null;
       const r = await db.rpc('registrar_compra', {
         id, fecha: fechaEl.value || hoyISO(), nota: nota.value, local_id: localEl ? Number(localEl.value) : undefined,
         proveedor_id: modoProv === 'existente' ? selProv.value : null,
         proveedor_nuevo: modoProv === 'nuevo' ? { id: provNuevoId, nombre: nomProv.value, telefono: telProv.value } : null,
         items: validos.map(i => ({ variante_id: i.v.id, cantidad: i.cantidad, costo_unitario: i.costo })),
-      });
+      }, { sinRed: { resumen: sr.resumenEntrada(validos, proveedor), local_id: recibe } });
+      if (r.pendiente) {
+        const u = validos.reduce((a, i) => a + i.cantidad, 0);
+        aviso(`Sin internet: la entrada quedó guardada en este equipo (${num(u)} ${u === 1 ? 'unidad' : 'unidades'}). Ya se ve en el stock de este equipo y se sube sola cuando vuelva la conexión.`);
+        return ir('/compras');
+      }
       aviso(`Entrada ${nEntrada(r.numero)} registrada: ${num(r.unidades)} unidades sumadas al stock${r.local && varios ? ` de ${r.local}` : ''}.`);
       ir('/compras/' + id);
     } catch (ex) {

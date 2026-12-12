@@ -5,7 +5,7 @@
 //   (script 006: sincronizar). Mientras esperan, el stock y los clientes de la copia ya las tienen en cuenta.
 // · Sin conexión vende solo la caja de cada local (se elige con internet, en Más → Sin internet), para no
 //   vender dos veces el mismo par desde dos celulares. Las entradas se pueden cargar desde cualquier equipo.
-import { db, sesion, ApiError } from './api.js';
+import { db, sesion, ApiError, fotos } from './api.js';
 import { h, icono, uuid, gs, num, fechaHora } from './ui.js';
 
 // ---------------------------------------------------------------- Base del equipo (IndexedDB)
@@ -404,7 +404,7 @@ export function refrescarCopia({ ventas = false, forzar = false } = {}) {
   refrescando = (async () => {
     const pasos = [
       () => db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }, solo),
-      () => db.todos('v_catalogo', { order: 'categoria_id.asc,nombre.asc,color.asc' }, solo),
+      () => db.todos('v_catalogo', { order: 'categoria_id.asc,nombre.asc,color.asc' }, solo).then(guardarFotos),
       () => db.select('categorias', { order: 'orden.asc' }, solo),
       () => db.select('v_proveedores', { order: 'nombre.asc' }, solo),
       ventas ? () => db.todos('v_clientes', { order: 'nombre.asc' }, solo) : null,
@@ -415,6 +415,17 @@ export function refrescarCopia({ ventas = false, forzar = false } = {}) {
     return true;
   })().finally(() => { refrescando = null; });
   return refrescando;
+}
+
+// Las miniaturas del catálogo quedan guardadas en el equipo (lo hace el service worker, sw.js), para verlas sin internet.
+function guardarFotos(filas) {
+  try {
+    const sw = navigator.serviceWorker?.controller;
+    if (!sw || !Array.isArray(filas)) return;
+    const rutas = new Set();
+    for (const f of filas) for (const r of [f.foto, ...(f.fotos || [])]) if (r) rutas.add(r);
+    sw.postMessage({ tipo: 'fotos', urls: [...rutas].map(r => fotos.url(r, true)) });
+  } catch { /* sin service worker: las fotos se ven solo con conexión */ }
 }
 
 // ---------------------------------------------------------------- Para mostrar
@@ -431,8 +442,9 @@ export function resumenEntrada(items, proveedor) {
 }
 
 // Tarjeta con lo que espera conexión (en Ventas, Compras y la caja).
-export async function bloquePendientes(tipos, { local = null, titulo = 'Esperando conexión', accion = null } = {}) {
-  const ops = (await cola()).filter(o => tipos.includes(o.tipo) && (!local || !o.local_id || o.local_id === local));
+// filtro: para elegir cuáles (ej. los cobros de un día). pie: algo más al final de la tarjeta (ej. el total).
+export async function bloquePendientes(tipos, { local = null, titulo = 'Esperando conexión', accion = null, filtro = null, pie = null } = {}) {
+  const ops = (await cola()).filter(o => tipos.includes(o.tipo) && (!local || !o.local_id || o.local_id === local) && (!filtro || filtro(o)));
   if (!ops.length) return null;
   const mal = ops.filter(o => o.estado === 'error').length;
   return h('div', { class: `tarjeta pendientes${mal ? ' con-error' : ''}` },
@@ -444,5 +456,8 @@ export async function bloquePendientes(tipos, { local = null, titulo = 'Esperand
         h('strong', null, o.resumen || NOMBRES[o.tipo] || o.tipo),
         h('div', { class: 'tenue' }, `${NOMBRES[o.tipo] || o.tipo} sin número todavía · ${fechaHora(o.hecha_en)}${o.usuario_nombre ? ` · ${o.usuario_nombre}` : ''}`),
         o.estado === 'error' ? h('div', { class: 'texto-peligro' }, `No se pudo subir: ${o.error}`) : null),
-      accion ? accion(o) : null))));
+      accion ? accion(o) : null))),
+    pie ? pie(ops) : null);
 }
+// Lo cobrado en una venta que espera en la cola
+export const cobradoPendiente = cobradoDe;

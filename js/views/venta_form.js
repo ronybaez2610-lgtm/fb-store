@@ -1,11 +1,12 @@
 // Nueva venta: de mostrador (el cliente se la lleva ahora) o reserva (queda apartada hasta que la retira).
 // Se cobra en el momento (seña o todo) y, si queda saldo, se arma el plan de pago.
 import { db, fotos } from '../api.js';
-import { h, icono, gs, num, uuid, normal, aviso, vaciar, campo, inputGs, segmento, nVenta, MEDIOS, destacar } from '../ui.js';
+import { h, icono, gs, num, uuid, normal, aviso, vaciar, campo, inputGs, segmento, nVenta, MEDIOS, destacar, cuando } from '../ui.js';
+import * as sr from '../sinred.js';
 import { selectorCliente, editorPlan } from '../ventas_comun.js';
 import { textoCodigo, esCodigo, esDeClave } from '../codigos.js';
 
-export default async function ventaForm({ query, ir, puede, locales, local, perfil, nombreLocal, escaner }) {
+export default async function ventaForm({ query, ir, puede, locales, local, perfil, nombreLocal, escaner, alSalir }) {
   const [todas, clientes] = await Promise.all([
     db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }),
     db.todos('v_clientes', { order: 'nombre.asc' }),
@@ -221,13 +222,18 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
     if (editor) { const err = editor.error(); if (err) return aviso(err, 'error'); }
     enviarBtn.disabled = true; enviarBtn.textContent = 'Registrando…';
     try {
+      // sin internet queda en el equipo (solo en la caja del local) y se sube sola al volver la conexión
       const r = await db.rpc('crear_venta', {
         id, local_id: lugar, cliente_id: cliente.valor()?.id || null, entregar: ahora, nota: nota.value,
         items: validos.map(i => ({ variante_id: i.v.id, cantidad: i.cantidad,
           ...(precios && i.precio !== i.v.precio ? { precio: i.precio, motivo_precio: i.motivo } : {}) })),
         pagos: pagos.filter(p => p.monto.valorGs()).map(p => ({ monto: p.monto.valorGs(), medio: p.medio.value })),
         plan: editor ? editor.valor() : null,
-      });
+      }, { sinRed: { resumen: sr.resumenVenta(validos, total(), cliente.valor(), ahora), local_id: lugar, caja: true, total: total() } });
+      if (r.pendiente) {
+        aviso(`Sin internet: ${ahora ? 'la venta' : 'la reserva'} quedó guardada en este equipo${s > 0 ? ` (queda debiendo ${gs(s)})` : ''}. Se sube sola cuando vuelva la conexión y ahí recibe su número.`);
+        return ir('/ventas');
+      }
       aviso(`${nVenta(r.numero)} registrada${r.debe > 0 ? `: queda debiendo ${gs(r.debe)}` : r.estado === 'entregada' ? ' y pagada' : ''}.`);
       ir('/ventas/' + id);
     } catch (x) {
@@ -236,12 +242,29 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
     }
   }
 
+  // sin internet vende solo la caja del local: se avisa antes de cargar todo
+  const notaRed = h('div');
+  const pintarRed = e => {
+    vaciar(notaRed);
+    if (e.enLinea) return;
+    const c = sr.cajaDe(lugar), mia = sr.soyCaja(lugar);
+    const copia = sr.ultimaCopia();
+    notaRed.append(h('div', { class: `nota ${mia ? '' : 'nota-alerta'}`, style: { marginBottom: '20px' } }, icono(mia ? 'info' : 'alerta'), h('div', null,
+      !sr.hay006() ? 'Sin internet todavía no se puede guardar la venta: falta actualizar la base de datos (script 006). Esperá a que vuelva la conexión.'
+        : mia ? `Sin internet: la venta queda guardada en este equipo y se sube sola cuando vuelva la conexión.${copia ? ` El stock es el guardado ${cuando(copia)}.` : ''}`
+        : c?.caja_equipo ? `Sin internet, en ${c.nombre} vende solo la caja (${c.caja_nombre || 'otro equipo'}). Desde acá no se puede registrar hasta que vuelva la conexión.`
+        : `Sin internet no se puede vender en ${c?.nombre || 'este local'}: todavía no se eligió su caja (con internet, en Más → Sin internet).`)));
+  };
+  selLocal?.addEventListener('change', () => pintarRed(sr.estadoActual()));
+  alSalir(sr.alCambiar(pintarRed));
+
   pintarItems();
   return h('form', { 'data-titulo': 'Nueva venta', onsubmit: guardar, novalidate: true },
     h('div', { class: 'miga' }, h('a', { href: '#/ventas' }, 'Ventas'), '/', h('span', null, 'Nueva venta')),
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Nueva venta'),
       h('div', { class: 'sub' }, varios ? `Sale del stock de ${nombreLocal(lugar)}.` : 'Elegí lo que se lleva, el cliente y cómo paga.')),
       selLocal ? h('div', { class: 'acciones' }, campo('Local', selLocal)) : null),
+    notaRed,
     h('div', { class: 'venta-grid' },
       h('div', { class: 'tarjeta venta-items' },
         h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Lo que se lleva')),

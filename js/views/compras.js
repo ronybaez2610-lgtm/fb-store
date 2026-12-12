@@ -1,6 +1,7 @@
 // Compras: entradas de mercadería (lista y detalle con anulación) y proveedores.
 import { db, fotos } from '../api.js';
 import { h, icono, num, gs, unidades, fecha, fechaHora, nEntrada, normal, vaciar, vacio, aviso, ventana, campo, uuid } from '../ui.js';
+import * as sr from '../sinred.js';
 
 const pestanas = activa => h('div', { class: 'pestanas' },
   h('a', { href: '#/compras', class: activa === 'entradas' ? 'activo' : '' }, 'Entradas de mercadería'),
@@ -14,7 +15,16 @@ export default async function compras(ctx) {
 
 async function lista({ puede, ir, locales, local, nombreLocal }) {
   const varios = locales.length > 1;
-  const todas = await db.todos('v_compras', { order: 'creado_en.desc' });
+  let todas, sinLista = false;
+  try { todas = await db.todos('v_compras', { order: 'creado_en.desc' }); }
+  catch (e) { if (e.code !== 'offline') throw e; todas = []; sinLista = true; }
+  // lo cargado sin internet: ya suma al stock de este equipo y se pueden imprimir sus etiquetas
+  const pendientes = [
+    await sr.bloquePendientes(['registrar_compra'], { local: varios ? local : null, titulo: 'Entradas hechas sin internet',
+      accion: o => h('a', { class: 'btn btn-chico', href: `#/etiquetas?op=${o.id}` }, icono('barras'), 'Etiquetas') }),
+    sinLista ? h('div', { class: 'nota nota-alerta', style: { marginBottom: '20px' } }, icono('sinRed'),
+      h('div', null, 'Sin internet: la lista de entradas se ve cuando vuelva la conexión (en este equipo no quedó guardada).')) : null,
+  ];
   // con un local elegido se ven las entradas de ese local
   const filas = varios && local ? todas.filter(c => c.local_id === local) : todas;
   const buscar = h('input', { class: 'input', type: 'search', placeholder: 'Buscar por número o proveedor…', 'aria-label': 'Buscar' });
@@ -44,7 +54,8 @@ async function lista({ puede, ir, locales, local, nombreLocal }) {
         : 'Cada entrada guarda la fecha, el proveedor (si hay) y las cantidades recibidas.')),
       h('div', { class: 'acciones' }, nueva)),
     pestanas('entradas'),
-    filas.length ? [
+    pendientes,
+    sinLista ? null : filas.length ? [
       h('div', { class: 'filtros' }, h('div', { class: 'input-ico' }, icono('buscar'), buscar), est),
       h('div', { class: 'tarjeta' }, h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
         h('thead', null, h('tr', null, h('th', null, 'Entrada'), h('th', null, 'Fecha'), h('th', null, 'Proveedor'),

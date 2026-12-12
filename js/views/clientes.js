@@ -30,7 +30,9 @@ async function lista({ puede, ir }) {
   buscar.addEventListener('input', aplicar); filtro.addEventListener('change', aplicar);
   aplicar();
   const nuevo = puede('ventas') || puede('cobros') ? h('button', { class: 'btn btn-primario', type: 'button', onclick: async () => {
-    const c = await dialogoCliente(); if (c?.id) { aviso(`Cliente ${c.nombre} guardado.`); ir('/clientes/' + c.id); }
+    const c = await dialogoCliente();
+    if (c?.pendiente) { aviso(`Sin internet: ${c.nombre} quedó guardado en este equipo y se sube cuando vuelva la conexión.`); ir('/clientes?r=' + Date.now()); }
+    else if (c?.id) { aviso(`Cliente ${c.nombre} guardado.`); ir('/clientes/' + c.id); }
   } }, icono('mas'), 'Nuevo cliente') : null;
   const deben = todos.reduce((a, c) => a + c.debe, 0);
   return h('div', { 'data-titulo': 'Clientes' },
@@ -55,7 +57,11 @@ async function ficha({ params, puede, ir }) {
   ]);
   const c = rc?.[0];
   if (!c) throw new Error('El cliente no existe.');
-  const editar = async () => { const r = await dialogoCliente(c); if (r?.id) { aviso('Datos guardados.'); ir('/clientes/' + c.id + '?r=' + Date.now()); } };
+  const editar = async () => {
+    const r = await dialogoCliente(c);
+    if (r?.pendiente) aviso('Sin internet: los cambios quedaron guardados en este equipo y se suben cuando vuelva la conexión.');
+    else if (r?.id) { aviso('Datos guardados.'); ir('/clientes/' + c.id + '?r=' + Date.now()); }
+  };
   const dato = (etq, valor) => h('div', { class: 'dato' }, h('span', null, etq), h('strong', null, valor));
   const pendientes = ventas.filter(v => v.debe > 0 || v.a_reintegrar > 0 || v.estado === 'reservada');
 

@@ -1,6 +1,7 @@
 // Ficha de producto: fotos, colores, talles con código y existencias, e historial de movimientos.
 import { db, fotos } from '../api.js';
-import { h, icono, gs, num, unidades, fechaHora, nEntrada, nEnvio, nPedido, nVenta, chipEstado, vaciar } from '../ui.js';
+import { h, icono, gs, num, unidades, fechaHora, nEntrada, nEnvio, nPedido, nVenta, chipEstado, vaciar, cuando } from '../ui.js';
+import * as sr from '../sinred.js';
 
 export const TIPOS = {
   entrada: 'Entrada', anulacion_entrada: 'Anulación de entrada', ajuste: 'Ajuste', reserva: 'Reserva',
@@ -13,7 +14,14 @@ const TIPOS_PEDIDO = { reserva: 'Apartado por un pedido', liberacion: 'Pedido: s
 export default async function ficha({ params, query, puede, ir, locales, local, nombreLocal, perfil, ventas: conVentas }) {
   const varios = locales.length > 1;
   const enLocal = (v, id) => v.por_local?.find(x => x.local_id === id) || { fisico: 0, reservado: 0, disponible: 0 };
-  const m = await db.rpc('detalle_modelo', { id: params[0] });
+  let m;
+  try { m = await db.rpc('detalle_modelo', { id: params[0] }); }
+  catch (e) {
+    // sin internet y sin copia de esta ficha: se arma con la copia de productos, precios y stock
+    if (e.code !== 'offline') throw e;
+    m = await sr.fichaDesdeCopia(params[0]);
+    if (!m) throw e;
+  }
   if (!m) throw new Error('El producto no existe.');
   let color = m.colores.find(c => c.id === query.get('color')) || m.colores.find(c => c.activo) || m.colores[0];
   const raiz = h('div', { 'data-titulo': m.nombre });
@@ -46,6 +54,8 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
     return h('div', { class: 'tarjeta tarjeta-pad' },
       h('h2', { class: 'ficha-titulo' }, m.nombre),
       h('div', { class: 'tenue', style: { marginTop: '6px' } }, [m.marca, m.categoria, `Modelo ${String(m.numero).padStart(4, '0')}`].filter(Boolean).join(' · ')),
+      m.desdeCopia ? h('div', { class: 'nota nota-alerta', style: { marginTop: '12px' } }, icono('sinRed'),
+        h('div', null, `Sin internet: precio y stock guardados ${sr.ultimaCopia() ? cuando(sr.ultimaCopia()) : 'la última vez que hubo conexión'}, con lo vendido y recibido en este equipo.`)) : null,
       !m.activo ? h('span', { class: 'chip chip-peligro', style: { marginTop: '10px' } }, 'Producto inactivo') : null,
       h('div', { class: 'colores' }, m.colores.map(c => h('button', {
         type: 'button', class: c.id === color.id ? 'activo' : '',
@@ -59,7 +69,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
           h('dd', { class: `num${l.id === local ? ' dd-sel' : ''}` }, unidades(vs.reduce((a, v) => a + enLocal(v, l.id).disponible, 0), m.unidad))]) : null,
         varios && vs.some(v => v.en_camino) ? [h('dt', null, 'En camino'), h('dd', { class: 'num' }, unidades(vs.reduce((a, v) => a + (v.en_camino || 0), 0), m.unidad))] : null,
         res ? [h('dt', null, 'Reservado'), h('dd', { class: 'num' }, unidades(res, m.unidad))] : null,
-        h('dt', null, 'Cargado por'), h('dd', null, m.creado_por)),
+        m.desdeCopia ? null : [h('dt', null, 'Cargado por'), h('dd', null, m.creado_por)]),
       h('div', { style: { display: 'flex', gap: '12px', marginTop: '22px', flexWrap: 'wrap' } },
         vender ? h('a', { class: 'btn btn-primario', href: `#/ventas/nueva?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('ventas'), 'Vender') : null,
         puede('mercaderia') ? h('a', { class: `btn ${vender ? '' : 'btn-primario'}`, href: `#/productos/${m.id}/editar`, style: { flex: '1 1 40%' } }, icono('editar'), 'Editar producto') : null,
@@ -99,6 +109,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
     const caja = h('div', { class: 'tarjeta' }, h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Movimientos de stock')), h('div', { class: 'tarjeta-pad tenue' }, 'Cargando…'));
     const ids = color.variantes.map(v => v.id);
     if (!ids.length) { caja.lastChild.textContent = 'Sin movimientos.'; return caja; }
+    if (m.desdeCopia) { caja.lastChild.textContent = 'Los movimientos se ven cuando vuelva la conexión.'; return caja; }
     db.select('v_movimientos', { variante_id: `in.(${ids.join(',')})`, order: 'creado_en.desc', limit: 40 }).then(filas => {
       const porId = Object.fromEntries(color.variantes.map(v => [v.id, v]));
       caja.lastChild.replaceWith(filas.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
@@ -123,7 +134,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
           h('td', { class: 'der num', 'data-etq': 'Stock final' }, num(f.fisico_resultante)),
           h('td', { 'data-etq': 'Registró' }, f.usuario)); })))) :
         h('div', { class: 'tarjeta-pad tenue' }, 'Todavía no hay movimientos. Registrá una entrada para sumar stock.'));
-    }).catch(e => { caja.lastChild.textContent = e.message; });
+    }).catch(e => { caja.lastChild.textContent = e.code === 'offline' ? 'Los movimientos se ven cuando vuelva la conexión.' : e.message; });
     return caja;
   }
 

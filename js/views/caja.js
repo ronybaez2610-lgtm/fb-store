@@ -1,10 +1,32 @@
 // Caja del día: lo cobrado y lo devuelto por medio de pago, por persona y uno por uno.
 import { db } from '../api.js';
-import { h, icono, gs, num, fecha, nVenta, vaciar, hoyISO, MEDIOS } from '../ui.js';
+import { h, icono, gs, num, fecha, nVenta, hoyISO, diaISO, MEDIOS } from '../ui.js';
+import * as sr from '../sinred.js';
 
 export default async function caja({ puede, ir, local, locales, nombreLocal, query }) {
   const dia = query.get('fecha') || hoyISO();
-  const c = await db.rpc('caja_dia', { fecha: dia, local_id: local || null });
+  // lo cobrado sin internet todavía no está en los números: se muestra aparte hasta que se sube
+  const pendientes = await sr.bloquePendientes(['crear_venta'], { local, titulo: 'Cobros hechos sin internet',
+    filtro: o => sr.cobradoPendiente(o) > 0 && diaISO(o.hecha_en) === dia,
+    accion: o => h('div', { class: 'alerta-dato' }, h('strong', { class: 'num' }, gs(sr.cobradoPendiente(o))),
+      h('small', null, [...new Set((o.datos.pagos || []).map(p => MEDIOS[p.medio] || p.medio))].join(', '))),
+    pie: ops => {
+      const total = ops.reduce((a, o) => a + sr.cobradoPendiente(o), 0);
+      const efectivo = ops.reduce((a, o) => a + (o.datos.pagos || []).filter(p => p.medio === 'efectivo').reduce((b, p) => b + (Number(p.monto) || 0), 0), 0);
+      return h('div', { class: 'tarjeta-pad tenue', style: { borderTop: '1px solid var(--linea)' } },
+        `Suman ${gs(total)}${efectivo ? ` (${gs(efectivo)} en efectivo)` : ''}. Todavía no están en los números de arriba: se suman solos cuando vuelva la conexión.`);
+    } });
+  let c;
+  try { c = await db.rpc('caja_dia', { fecha: dia, local_id: local || null }); }
+  catch (e) {
+    if (e.code !== 'offline') throw e;
+    // sin internet y sin copia de este día: solo lo que espera para subirse
+    return h('div', { 'data-titulo': 'Caja del día' },
+      h('div', { class: 'miga' }, h('a', { href: '#/ventas' }, 'Ventas'), '/', h('span', null, 'Caja del día')),
+      h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Caja del día'), h('div', { class: 'sub' }, dia === hoyISO() ? 'Hoy' : fecha(dia)))),
+      pendientes,
+      h('div', { class: 'nota nota-alerta' }, icono('sinRed'), h('div', null, 'Sin internet: la caja de este día se ve cuando vuelva la conexión (en este equipo no quedó guardada).')));
+  }
   const varios = locales.length > 1, verGanancia = puede('precios') && c.ganancia != null;
   const hora = d => new Date(d).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' });
   const elegirDia = h('input', { class: 'input', type: 'date', value: dia, max: hoyISO(), 'aria-label': 'Día',
@@ -18,6 +40,7 @@ export default async function caja({ puede, ir, local, locales, nombreLocal, que
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Caja del día'),
       h('div', { class: 'sub' }, `${dia === hoyISO() ? 'Hoy' : fecha(dia)}${varios ? ` · ${local ? nombreLocal(local) : 'Todos los locales'}` : ''}`)),
       h('div', { class: 'acciones' }, campo2('Día', elegirDia))),
+    pendientes,
     h('div', { class: 'metricas metricas-4' },
       metrica('Cobrado', gs(c.cobrado), `${num(c.movimientos.filter(m => m.tipo === 'cobro' && !m.anulado_en).length)} cobros`, 'dinero'),
       metrica('Efectivo en caja', gs(efectivo.neto), c.reintegrado > 0 ? 'ya descontado lo devuelto' : 'cobrado en efectivo', 'caja'),
