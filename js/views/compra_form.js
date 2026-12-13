@@ -2,8 +2,9 @@
 import { db, fotos } from '../api.js';
 import { h, icono, num, gs, uuid, hoyISO, normal, aviso, vaciar, campo, inputGs, nEntrada, destacar } from '../ui.js';
 import { textoCodigo, esCodigo, esDeClave } from '../codigos.js';
+import * as sr from '../sinred.js';
 
-export default async function compraForm({ query, ir, locales, local, perfil, escaner }) {
+export default async function compraForm({ query, ir, locales, local, perfil, escaner, alSalir }) {
   const varios = locales.length > 1;
   const [variantes, provs] = await Promise.all([
     db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }),
@@ -119,6 +120,16 @@ export default async function compraForm({ query, ir, locales, local, perfil, es
   const nota = h('textarea', { class: 'input', placeholder: 'Opcional: número de remito, observaciones…', maxlength: 400 });
   const guardarBtn = h('button', { class: 'btn btn-primario', type: 'submit' }, icono('check'), 'Registrar entrada');
 
+  // sin internet la entrada queda en el equipo (desde cualquier equipo) y se sube sola después
+  const notaRed = h('div', { class: 'nota', hidden: true, style: { marginBottom: '20px' } });
+  alSalir(sr.alCambiar(e => {
+    notaRed.hidden = e.enLinea;
+    notaRed.className = `nota${sr.hay006() ? '' : ' nota-alerta'}`;
+    vaciar(notaRed).append(icono(sr.hay006() ? 'info' : 'alerta'), h('div', null, sr.hay006()
+      ? 'Sin internet: la entrada queda guardada en este equipo, el stock ya la tiene en cuenta y se sube sola cuando vuelva la conexión.'
+      : 'Sin internet todavía no se pueden guardar entradas: falta actualizar la base de datos. Esperá a que vuelva la conexión.'));
+  }));
+
   async function guardar(e) {
     e.preventDefault();
     const validos = items.filter(i => i.cantidad > 0);
@@ -132,7 +143,14 @@ export default async function compraForm({ query, ir, locales, local, perfil, es
         proveedor_id: modoProv === 'existente' ? selProv.value : null,
         proveedor_nuevo: modoProv === 'nuevo' ? { id: provNuevoId, nombre: nomProv.value, telefono: telProv.value } : null,
         items: validos.map(i => ({ variante_id: i.v.id, cantidad: i.cantidad, costo_unitario: i.costo })),
-      });
+      }, { sinRed: {
+        local_id: localEl ? Number(localEl.value) : (porDefecto ?? locales[0]?.id ?? null),
+        resumen: sr.resumenEntrada(validos, modoProv === 'existente' ? selProv.selectedOptions[0]?.textContent : modoProv === 'nuevo' ? nomProv.value.trim() : null),
+      } });
+      if (r.pendiente) {
+        aviso('Entrada guardada en este equipo: el stock ya la tiene en cuenta y se sube sola cuando vuelva internet.');
+        return ir('/compras');
+      }
       aviso(`Entrada ${nEntrada(r.numero)} registrada: ${num(r.unidades)} unidades sumadas al stock${r.local && varios ? ` de ${r.local}` : ''}.`);
       ir('/compras/' + id);
     } catch (ex) {
@@ -144,6 +162,7 @@ export default async function compraForm({ query, ir, locales, local, perfil, es
   return h('form', { 'data-titulo': 'Nueva entrada', onsubmit: guardar, novalidate: true },
     h('div', { class: 'miga' }, h('a', { href: '#/compras' }, 'Compras'), '/', h('span', null, 'Nueva entrada')),
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Nueva entrada'), h('div', { class: 'sub' }, 'Suma al stock la mercadería recibida.'))),
+    notaRed,
     h('div', { class: 'tarjeta tarjeta-pad', style: { marginBottom: '20px' } },
       h('div', { class: 'form-grid' }, campo('Fecha de recepción', fechaEl), localEl ? campo('Local que recibe', localEl) : h('div')),
       h('div', { class: 'campo-etq', style: { marginBottom: '10px' } }, 'Proveedor (opcional)'), modo, zonaProv),

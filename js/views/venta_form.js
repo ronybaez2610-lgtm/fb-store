@@ -4,8 +4,9 @@ import { db, fotos } from '../api.js';
 import { h, icono, gs, num, uuid, normal, aviso, vaciar, campo, inputGs, segmento, nVenta, MEDIOS, destacar } from '../ui.js';
 import { selectorCliente, editorPlan } from '../ventas_comun.js';
 import { textoCodigo, esCodigo, esDeClave } from '../codigos.js';
+import * as sr from '../sinred.js';
 
-export default async function ventaForm({ query, ir, puede, locales, local, perfil, nombreLocal, escaner }) {
+export default async function ventaForm({ query, ir, puede, locales, local, perfil, nombreLocal, escaner, alSalir }) {
   const [todas, clientes] = await Promise.all([
     db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }),
     db.todos('v_clientes', { order: 'nombre.asc' }),
@@ -26,8 +27,23 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
   selLocal?.addEventListener('change', () => {
     lugar = Number(selLocal.value);
     for (let i = items.length - 1; i >= 0; i--) if (hay(items[i].v) <= 0) items.splice(i, 1);
-    filtrar(); pintarItems();
+    filtrar(); pintarItems(); pintarRed(sr.estadoActual());
   });
+
+  // ---- sin internet: la venta queda en el equipo, pero solo si este equipo es la caja del local
+  const notaRed = h('div', { class: 'nota', hidden: true, style: { marginBottom: '20px' } });
+  function pintarRed(e) {
+    notaRed.hidden = e.enLinea;
+    if (e.enLinea) return;
+    const caja = sr.cajaDe(lugar), mia = sr.soyCaja(lugar), donde = varios ? `en ${nombreLocal(lugar)} ` : '';
+    notaRed.className = `nota${mia ? '' : ' nota-alerta'}`;
+    vaciar(notaRed).append(icono(mia ? 'info' : 'alerta'), h('div', null, !sr.hay006()
+      ? 'Sin internet todavía no se pueden guardar ventas: falta actualizar la base de datos. Esperá a que vuelva la conexión.'
+      : mia ? 'Sin internet: la venta queda guardada en este equipo y se sube sola cuando vuelva la conexión.'
+      : caja?.caja_equipo ? `Sin internet, ${donde}vende solo la caja (${caja.caja_nombre || 'otro equipo'}). Desde este equipo no se puede guardar hasta que vuelva la conexión.`
+      : `Sin internet, ${donde}todavía no hay caja elegida, así que no se puede guardar hasta que vuelva la conexión.`));
+  }
+  alSalir(sr.alCambiar(pintarRed));
 
   // ---- buscador (solo lo que hay en el local)
   const buscar = h('input', { class: 'input', type: 'search', placeholder: 'Buscá por código, modelo, color o talle y tocá para agregar', autocomplete: 'off' });
@@ -227,7 +243,11 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
           ...(precios && i.precio !== i.v.precio ? { precio: i.precio, motivo_precio: i.motivo } : {}) })),
         pagos: pagos.filter(p => p.monto.valorGs()).map(p => ({ monto: p.monto.valorGs(), medio: p.medio.value })),
         plan: editor ? editor.valor() : null,
-      });
+      }, { sinRed: { caja: true, local_id: lugar, total: total(), resumen: sr.resumenVenta(validos, total(), cliente.valor(), ahora) } });
+      if (r.pendiente) {
+        aviso(`${ahora ? 'Venta' : 'Reserva'} guardada en este equipo. Se sube sola cuando vuelva internet y ahí recibe su número.`);
+        return ir('/ventas');
+      }
       aviso(`${nVenta(r.numero)} registrada${r.debe > 0 ? `: queda debiendo ${gs(r.debe)}` : r.estado === 'entregada' ? ' y pagada' : ''}.`);
       ir('/ventas/' + id);
     } catch (x) {
@@ -242,6 +262,7 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Nueva venta'),
       h('div', { class: 'sub' }, varios ? `Sale del stock de ${nombreLocal(lugar)}.` : 'Elegí lo que se lleva, el cliente y cómo paga.')),
       selLocal ? h('div', { class: 'acciones' }, campo('Local', selLocal)) : null),
+    notaRed,
     h('div', { class: 'venta-grid' },
       h('div', { class: 'tarjeta venta-items' },
         h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Lo que se lleva')),

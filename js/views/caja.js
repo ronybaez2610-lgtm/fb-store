@@ -1,10 +1,25 @@
 // Caja del día: lo cobrado y lo devuelto por medio de pago, por persona y uno por uno.
 import { db } from '../api.js';
-import { h, icono, gs, num, fecha, nVenta, vaciar, hoyISO, MEDIOS } from '../ui.js';
+import { h, icono, gs, num, fecha, nVenta, vaciar, hoyISO, diaISO, MEDIOS } from '../ui.js';
+import { cola } from '../sinred.js';
 
 export default async function caja({ puede, ir, local, locales, nombreLocal, query }) {
   const dia = query.get('fecha') || hoyISO();
-  const c = await db.rpc('caja_dia', { fecha: dia, local_id: local || null });
+  // sin internet: la caja guardada (si se abrió antes) o vacía, y aparte lo cobrado que todavía no se subió
+  let sinDatos = false;
+  const c = await db.rpc('caja_dia', { fecha: dia, local_id: local || null }).catch(e => {
+    if (e.code !== 'offline') throw e;
+    sinDatos = true;
+    return { cobrado: 0, reintegrado: 0, vendido: 0, ventas: 0, ganancia: null, por_persona: [], movimientos: [],
+      por_medio: Object.keys(MEDIOS).map(medio => ({ medio, cobrado: 0, reintegrado: 0, neto: 0 })) };
+  });
+  const enCola = (await cola()).filter(o => o.tipo === 'crear_venta' && diaISO(o.hecha_en) === dia && (!local || o.local_id === local));
+  const pagosCola = enCola.flatMap(o => o.datos.pagos || []);
+  const cobradoCola = pagosCola.reduce((a, p) => a + p.monto, 0), efectivoCola = pagosCola.filter(p => p.medio === 'efectivo').reduce((a, p) => a + p.monto, 0);
+  const notaCola = enCola.length ? h('div', { class: 'nota nota-alerta', style: { marginBottom: '20px' } }, icono('reloj'), h('div', null,
+    h('strong', null, `Sin subir todavía: ${num(enCola.length)} ${enCola.length === 1 ? 'venta hecha' : 'ventas hechas'} sin internet`),
+    ` con ${gs(cobradoCola)} cobrados${efectivoCola ? ` (${gs(efectivoCola)} en efectivo)` : ''}. Se suman acá cuando vuelva la conexión. `,
+    h('a', { href: '#/sin-internet' }, 'Ver'))) : null;
   const varios = locales.length > 1, verGanancia = puede('precios') && c.ganancia != null;
   const hora = d => new Date(d).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' });
   const elegirDia = h('input', { class: 'input', type: 'date', value: dia, max: hoyISO(), 'aria-label': 'Día',
@@ -18,6 +33,9 @@ export default async function caja({ puede, ir, local, locales, nombreLocal, que
     h('div', { class: 'cab' }, h('div', null, h('h1', null, 'Caja del día'),
       h('div', { class: 'sub' }, `${dia === hoyISO() ? 'Hoy' : fecha(dia)}${varios ? ` · ${local ? nombreLocal(local) : 'Todos los locales'}` : ''}`)),
       h('div', { class: 'acciones' }, campo2('Día', elegirDia))),
+    sinDatos ? h('div', { class: 'nota nota-alerta', style: { marginBottom: '20px' } }, icono('sinRed'),
+      h('div', null, 'Sin conexión: lo cobrado con internet este día se ve cuando vuelva la conexión.')) : null,
+    notaCola,
     h('div', { class: 'metricas metricas-4' },
       metrica('Cobrado', gs(c.cobrado), `${num(c.movimientos.filter(m => m.tipo === 'cobro' && !m.anulado_en).length)} cobros`, 'dinero'),
       metrica('Efectivo en caja', gs(efectivo.neto), c.reintegrado > 0 ? 'ya descontado lo devuelto' : 'cobrado en efectivo', 'caja'),

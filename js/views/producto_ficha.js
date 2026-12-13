@@ -1,6 +1,7 @@
 // Ficha de producto: fotos, colores, talles con código y existencias, e historial de movimientos.
 import { db, fotos } from '../api.js';
 import { h, icono, gs, num, unidades, fechaHora, nEntrada, nEnvio, nPedido, nVenta, chipEstado, vaciar } from '../ui.js';
+import { fichaDesdeCopia } from '../sinred.js';
 
 export const TIPOS = {
   entrada: 'Entrada', anulacion_entrada: 'Anulación de entrada', ajuste: 'Ajuste', reserva: 'Reserva',
@@ -13,7 +14,14 @@ const TIPOS_PEDIDO = { reserva: 'Apartado por un pedido', liberacion: 'Pedido: s
 export default async function ficha({ params, query, puede, ir, locales, local, nombreLocal, perfil, ventas: conVentas }) {
   const varios = locales.length > 1;
   const enLocal = (v, id) => v.por_local?.find(x => x.local_id === id) || { fisico: 0, reservado: 0, disponible: 0 };
-  const m = await db.rpc('detalle_modelo', { id: params[0] });
+  let m;
+  try { m = await db.rpc('detalle_modelo', { id: params[0] }); }
+  catch (e) {
+    // sin internet, si esta ficha no se abrió antes: se arma con la copia del stock y del catálogo
+    if (e.code !== 'offline') throw e;
+    m = await fichaDesdeCopia(params[0]);
+    if (!m) throw e;
+  }
   if (!m) throw new Error('El producto no existe.');
   let color = m.colores.find(c => c.id === query.get('color')) || m.colores.find(c => c.activo) || m.colores[0];
   const raiz = h('div', { 'data-titulo': m.nombre });
@@ -123,7 +131,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
           h('td', { class: 'der num', 'data-etq': 'Stock final' }, num(f.fisico_resultante)),
           h('td', { 'data-etq': 'Registró' }, f.usuario)); })))) :
         h('div', { class: 'tarjeta-pad tenue' }, 'Todavía no hay movimientos. Registrá una entrada para sumar stock.'));
-    }).catch(e => { caja.lastChild.textContent = e.message; });
+    }).catch(e => { caja.lastChild.textContent = e.code === 'offline' ? 'Los movimientos se ven con internet.' : e.message; });
     return caja;
   }
 
