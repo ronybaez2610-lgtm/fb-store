@@ -1052,6 +1052,15 @@ async def sin_internet(nav):
     await page.wait_for_timeout(300); await foto(page, 's01_sin_internet', completa=True); await sin_desborde(page, 'sin internet')
     for r in ['/inventario', '/productos', '/ventas', '/ventas/nueva', '/compras', '/compras/nueva', '/caja', '/']:
         await ir(page, r)        # cada pantalla deja su copia en el celular
+    # las miniaturas de todo el catálogo quedan en el celular, aunque no se hayan visto
+    esperadas = len({f['foto'] for f in api('GET', '/rest/v1/v_catalogo?select=*', token=tok_m) if f.get('foto')})
+    try:
+        await page.wait_for_function("""async n => { const c = await caches.open('fbstore-fotos');
+            return (await c.keys()).filter(k => k.url.includes('_t.')).length >= n; }""", arg=esperadas, timeout=20000)
+        guardadas = True
+    except Exception:
+        guardadas = False
+    ok(guardadas, f'las miniaturas de todo el catálogo ({esperadas}) quedan guardadas en el celular')
 
     # ---- otro celular de Carapeguá (Vero), abierto después de elegir la caja
     ctx2 = await nav.new_context(**opciones)
