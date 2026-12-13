@@ -5,7 +5,7 @@
 //   (script 006: sincronizar). Mientras esperan, el stock y los clientes de la copia ya las tienen en cuenta.
 // · Sin conexión vende solo la caja de cada local (se elige con internet, en Más → Sin internet), para no
 //   vender dos veces el mismo par desde dos celulares. Las entradas se pueden cargar desde cualquier equipo.
-import { db, sesion, ApiError } from './api.js';
+import { db, sesion, ApiError, fotos } from './api.js';
 import { h, icono, uuid, gs, num, fechaHora } from './ui.js';
 
 // ---------------------------------------------------------------- Base del equipo (IndexedDB)
@@ -406,7 +406,7 @@ export function refrescarCopia({ ventas = false, forzar = false } = {}) {
   refrescando = (async () => {
     const pasos = [
       () => db.todos('v_inventario', { order: 'categoria_id.asc,modelo.asc,color.asc,orden.asc' }, solo),
-      () => db.todos('v_catalogo', { order: 'categoria_id.asc,nombre.asc,color.asc' }, solo),
+      () => db.todos('v_catalogo', { order: 'categoria_id.asc,nombre.asc,color.asc' }, solo).then(guardarMiniaturas),
       () => db.select('categorias', { order: 'orden.asc' }, solo),
       () => db.select('v_proveedores', { order: 'nombre.asc' }, solo),
       ventas ? () => db.todos('v_clientes', { order: 'nombre.asc' }, solo) : null,
@@ -417,6 +417,18 @@ export function refrescarCopia({ ventas = false, forzar = false } = {}) {
     return true;
   })().finally(() => { refrescando = null; });
   return refrescando;
+}
+
+// Las miniaturas de todo el catálogo quedan en el equipo (las baja el service worker, sw.js): así los
+// productos se reconocen sin internet aunque no se hayan visto antes. Solo se bajan las que faltan.
+function guardarMiniaturas(filas) {
+  try {
+    const sw = navigator.serviceWorker?.controller;
+    if (!sw || !Array.isArray(filas)) return;
+    const rutas = new Set();
+    for (const f of filas) for (const r of [f.foto, ...(f.fotos || []).slice(0, 1)]) if (r) rutas.add(r);
+    sw.postMessage({ tipo: 'fotos', urls: [...rutas].map(r => fotos.url(r, true)) });
+  } catch { /* sin service worker: las fotos se ven solo las ya vistas */ }
 }
 
 // ---------------------------------------------------------------- Para mostrar
