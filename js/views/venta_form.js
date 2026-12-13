@@ -245,7 +245,7 @@ export default async function ventaForm({ query, ir, puede, locales, local, perf
         plan: editor ? editor.valor() : null,
       }, { sinRed: { caja: true, local_id: lugar, total: total(), resumen: sr.resumenVenta(validos, total(), cliente.valor(), ahora) } });
       if (r.pendiente) {
-        aviso(`${ahora ? 'Venta' : 'Reserva'} guardada en este equipo. Se sube sola cuando vuelva internet y ahí recibe su número.`);
+        aviso(`${ahora ? 'Venta' : 'Reserva'} guardada en este equipo${s > 0 ? ` (queda debiendo ${gs(s)})` : ''}. Se sube sola cuando vuelva internet y ahí recibe su número.`);
         return ir('/ventas');
       }
       aviso(`${nVenta(r.numero)} registrada${r.debe > 0 ? `: queda debiendo ${gs(r.debe)}` : r.estado === 'entregada' ? ' y pagada' : ''}.`);

@@ -3,12 +3,13 @@
 //   o la señal es tan débil que la red no responde en 5 segundos, se usa la copia guardada; durante el
 //   minuto siguiente se sigue usando la copia (y la red la actualiza por detrás), para que todo abra rápido.
 // · Fotos de los productos (Supabase): se guardan las que se van viendo, así se ven también sin internet.
-//   Nunca cambian (cada foto nueva tiene otro nombre), por eso se usa la guardada si existe.
+//   Nunca cambian (cada foto nueva tiene otro nombre), por eso se usa la guardada si existe. Además, al
+//   actualizar la copia de los datos, la app manda las miniaturas del catálogo y se bajan las que faltan.
 // · Los datos no pasan por acá: la copia de los datos la maneja la app (js/sinred.js).
 const VERSION = '1.6.0';
 const CACHE = `fbstore-app-${VERSION}`;
 const FOTOS = 'fbstore-fotos';
-const MAX_FOTOS = 600;
+const MAX_FOTOS = 1500;
 const ESPERA = 5000, LENTO = 60000;
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest',
@@ -35,7 +36,7 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-const esFoto = url => url.pathname.startsWith('/storage/v1/object/public/');   // Storage de Supabase
+const esFoto = url => url.pathname.startsWith('/storage/v1/object/public/productos/');   // Storage de Supabase
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -74,24 +75,46 @@ async function redPrimero(req, e) {
   }
 }
 
+// con CORS (no "opaca"): así la copia ocupa lo que pesa la foto y no varios megas
+const bajarFoto = url => fetch(url, { mode: 'cors', credentials: 'omit' }).then(r => (r.ok ? r : null), () => null);
 let fotosNuevas = 0;
+const guardarFoto = (cache, url, res) => cache.put(url, res).then(() => (++fotosNuevas % 25 === 0 ? recortar(cache) : null)).catch(() => {});
+
 async function foto(req, e) {
   const cache = await caches.open(FOTOS);
   const g = await cache.match(req.url);
   if (g) return g;
-  try {
-    // con CORS (no "opaca"): así ocupa lo que pesa la foto y no varios megas
-    const res = await fetch(req.url, { mode: 'cors', credentials: 'omit' });
-    if (res.ok) {
-      e.waitUntil(cache.put(req.url, res.clone()).then(() => (++fotosNuevas % 25 === 0 ? recortar(cache) : null)).catch(() => {}));
-    }
-    return res;
-  } catch {
-    return fetch(req);   // sin internet y sin copia: que el navegador muestre la foto rota como siempre
-  }
+  const res = await bajarFoto(req.url);
+  if (res) { e.waitUntil(guardarFoto(cache, req.url, res.clone())); return res; }
+  return fetch(req);   // sin internet y sin copia: que el navegador muestre la foto rota como siempre
 }
-// Se guardan las últimas MAX_FOTOS fotos vistas; las más viejas se borran.
+// Se guardan las últimas MAX_FOTOS fotos; las más viejas se borran.
+let recortando = false;
 async function recortar(cache) {
-  const claves = await cache.keys();
-  await Promise.all(claves.slice(0, Math.max(0, claves.length - MAX_FOTOS)).map(k => cache.delete(k)));
+  if (recortando) return;
+  recortando = true;
+  try {
+    const claves = await cache.keys();
+    for (const k of claves.slice(0, Math.max(0, claves.length - MAX_FOTOS))) await cache.delete(k);
+  } finally { recortando = false; }
+}
+
+// Las miniaturas del catálogo (las manda la app al actualizar la copia): se bajan las que faltan, de a tres.
+self.addEventListener('message', e => {
+  if (e.data?.tipo !== 'fotos' || !Array.isArray(e.data.urls)) return;
+  const valida = u => { try { return typeof u === 'string' && esFoto(new URL(u)); } catch { return false; } };
+  e.waitUntil(precargar(e.data.urls.filter(valida).slice(0, MAX_FOTOS)));
+});
+async function precargar(urls) {
+  const cache = await caches.open(FOTOS);
+  const faltan = [];
+  for (const u of urls) if (!await cache.match(u)) faltan.push(u);
+  const trabajar = async () => {
+    for (let u = faltan.shift(); u; u = faltan.shift()) {
+      const res = await bajarFoto(u);
+      if (!res) return;                     // sin conexión: quedan para la próxima
+      await guardarFoto(cache, u, res);
+    }
+  };
+  await Promise.all([trabajar(), trabajar(), trabajar()]);
 }

@@ -67,7 +67,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
           h('dd', { class: `num${l.id === local ? ' dd-sel' : ''}` }, unidades(vs.reduce((a, v) => a + enLocal(v, l.id).disponible, 0), m.unidad))]) : null,
         varios && vs.some(v => v.en_camino) ? [h('dt', null, 'En camino'), h('dd', { class: 'num' }, unidades(vs.reduce((a, v) => a + (v.en_camino || 0), 0), m.unidad))] : null,
         res ? [h('dt', null, 'Reservado'), h('dd', { class: 'num' }, unidades(res, m.unidad))] : null,
-        h('dt', null, 'Cargado por'), h('dd', null, m.creado_por)),
+        m.desdeCopia ? null : [h('dt', null, 'Cargado por'), h('dd', null, m.creado_por)]),
       h('div', { style: { display: 'flex', gap: '12px', marginTop: '22px', flexWrap: 'wrap' } },
         vender ? h('a', { class: 'btn btn-primario', href: `#/ventas/nueva?color=${color.id}`, style: { flex: '1 1 40%' } }, icono('ventas'), 'Vender') : null,
         puede('mercaderia') ? h('a', { class: `btn ${vender ? '' : 'btn-primario'}`, href: `#/productos/${m.id}/editar`, style: { flex: '1 1 40%' } }, icono('editar'), 'Editar producto') : null,
@@ -107,6 +107,7 @@ export default async function ficha({ params, query, puede, ir, locales, local, 
     const caja = h('div', { class: 'tarjeta' }, h('div', { class: 'tarjeta-cab' }, h('h2', null, 'Movimientos de stock')), h('div', { class: 'tarjeta-pad tenue' }, 'Cargando…'));
     const ids = color.variantes.map(v => v.id);
     if (!ids.length) { caja.lastChild.textContent = 'Sin movimientos.'; return caja; }
+    if (m.desdeCopia) { caja.lastChild.textContent = 'Los movimientos se ven con internet.'; return caja; }
     db.select('v_movimientos', { variante_id: `in.(${ids.join(',')})`, order: 'creado_en.desc', limit: 40 }).then(filas => {
       const porId = Object.fromEntries(color.variantes.map(v => [v.id, v]));
       caja.lastChild.replaceWith(filas.length ? h('div', { class: 'tabla-env' }, h('table', { class: 'tabla tabla-movil' },
